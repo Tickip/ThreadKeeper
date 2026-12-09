@@ -1,0 +1,74 @@
+package com.tickip.threadkeeper
+
+import android.content.Context
+import java.net.URI
+
+/** Server address, public share address and the last page shown, so a cold start reopens where you were. */
+class Prefs(context: Context) {
+    private val sp = context.getSharedPreferences("threadkeeper", Context.MODE_PRIVATE)
+
+    /** The site the app shows. Falls back to the built-in address, so the first run needs no set-up. */
+    var serverUrl: String
+        get() = sp.getString("server_url", null) ?: DEFAULT_SERVER
+        set(value) = sp.edit().putString("server_url", value).remove("last_url").apply()
+
+    /** Where shared links point, so people you share with don't get a home-network address. */
+    var shareBase: String
+        get() = sp.getString("share_base", null) ?: DEFAULT_SHARE_BASE
+        set(value) = sp.edit().putString("share_base", value).apply()
+
+    var lastUrl: String?
+        get() = sp.getString("last_url", null)
+        set(value) = sp.edit().putString("last_url", value).apply()
+
+    companion object {
+        const val DEFAULT_SERVER = "http://192.0.2.10:8765/"
+        const val DEFAULT_SHARE_BASE = "https://threadkeeper.com/"
+
+        /** "192.0.2.5:8765" → "http://192.0.2.5:8765/"; returns null when it is not a usable URL. */
+        fun normalize(input: String): String? {
+            var s = input.trim()
+            if (s.isEmpty()) return null
+            if (!s.contains("://")) s = "http://$s"
+            val uri = parse(s) ?: return null
+            if (uri.scheme?.lowercase() !in setOf("http", "https") || uri.host.isNullOrEmpty()) return null
+            if (uri.rawPath.isNullOrEmpty()) {
+                // Put the "/" before any query or fragment.
+                val cut = s.indexOfAny(charArrayOf('?', '#')).let { if (it < 0) s.length else it }
+                s = s.substring(0, cut) + "/" + s.substring(cut)
+            }
+            return s
+        }
+
+        /** scheme://host:port, used to decide what stays inside the app. */
+        fun origin(url: String?): String? {
+            if (url == null) return null
+            val uri = parse(url) ?: return null
+            val scheme = uri.scheme?.lowercase() ?: return null
+            val host = uri.host ?: return null
+            val port = if (uri.port != -1) uri.port else if (scheme == "https") 443 else 80
+            return "$scheme://$host:$port".lowercase()
+        }
+
+        /**
+         * The link to share for [pageUrl]: a page on [server] gets the origin of
+         * [shareBase] instead, keeping its path, query and fragment. Any other
+         * address is shared as it is.
+         */
+        fun shareUrl(pageUrl: String, server: String?, shareBase: String?): String {
+            if (origin(pageUrl) == null || origin(pageUrl) != origin(server)) return pageUrl
+            val base = shareBase?.let { normalize(it) }?.let { parse(it) } ?: return pageUrl
+            val page = parse(pageUrl) ?: return pageUrl
+            val scheme = base.scheme.lowercase()
+            val defaultPort = if (scheme == "https") 443 else 80
+            val port = if (base.port == -1 || base.port == defaultPort) "" else ":${base.port}"
+            val sb = StringBuilder("$scheme://${base.host.lowercase()}$port")
+            sb.append(page.rawPath?.takeIf { it.isNotEmpty() } ?: "/")
+            page.rawQuery?.let { sb.append('?').append(it) }
+            page.rawFragment?.let { sb.append('#').append(it) }
+            return sb.toString()
+        }
+
+        private fun parse(s: String): URI? = try { URI(s) } catch (_: Exception) { null }
+    }
+}

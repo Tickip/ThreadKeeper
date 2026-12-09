@@ -1,0 +1,16 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A squiggly thread: one wavy stroke across the middle of the 108dp adaptive-icon canvas
+     (inside the 66dp safe zone). Also used as the monochrome (themed icon) layer. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:pathData="M30,56 C34,44 40,44 44,54 S54,66 58,54 S68,42 72,52 S77,60 79,54"
+        android:strokeColor="@color/icon_line"
+        android:strokeWidth="6"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round"
+        android:fillColor="#00000000" />
+</vector>

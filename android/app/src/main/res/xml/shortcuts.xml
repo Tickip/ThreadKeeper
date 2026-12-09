@@ -1,0 +1,33 @@
+<?xml version="1.0" encoding="utf-8"?>
+<shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <shortcut
+        android:shortcutId="share"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_share"
+        android:shortcutShortLabel="@string/shortcut_share">
+        <intent
+            android:action="com.tickip.threadkeeper.SHARE"
+            android:targetPackage="com.tickip.threadkeeper"
+            android:targetClass="com.tickip.threadkeeper.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="reload"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_reload"
+        android:shortcutShortLabel="@string/shortcut_reload">
+        <intent
+            android:action="com.tickip.threadkeeper.RELOAD"
+            android:targetPackage="com.tickip.threadkeeper"
+            android:targetClass="com.tickip.threadkeeper.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="settings"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_settings"
+        android:shortcutShortLabel="@string/shortcut_settings">
+        <intent
+            android:action="android.intent.action.VIEW"
+            android:targetPackage="com.tickip.threadkeeper"
+            android:targetClass="com.tickip.threadkeeper.SettingsActivity" />
+    </shortcut>
+</shortcuts>
