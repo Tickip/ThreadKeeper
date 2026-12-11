@@ -123,8 +123,9 @@ then decodes the key into a private temporary folder (deleted on exit), runs
 `assembleRelease`, checks with `apksigner` that the APK carries the release
 certificate (SHA-256 `b92d200d36280819801e7c67e79aae1fcb40a63575a6f075fc500f54ec9f78e3`),
 writes `version.json` from the Gradle version, and through the GitHub API
-finds or creates the `android-latest` pre-release, deletes the old
-`threadkeeper-android.apk` and `version.json` and uploads the new ones. The
+replaces the `android-latest` release with a fresh one (titled with the
+version, marked Latest, its tag on the commit just built) and uploads
+`threadkeeper-android.apk` and `version.json`. The
 app reads that `version.json` to offer the update. `--dry-run` does
 everything except the GitHub calls. The token, password and key are never
 printed. It needs `curl`, `python3` and the Android build-tools.

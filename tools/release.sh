@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Build the signed release APK on this machine and publish it, with
-# version.json, to the android-latest pre-release on GitHub.
+# version.json, to a fresh android-latest release on GitHub (marked Latest).
 #
 #   tools/release.sh            build, verify, publish
 #   tools/release.sh --dry-run  build and verify only; no GitHub API calls
@@ -125,15 +125,18 @@ json_field() {  # print a top-level field of the JSON on stdin
   python3 -c 'import json,sys; print(json.load(sys.stdin)[sys.argv[1]])' "$1"
 }
 
-if RELEASE="$(gh_api GET "$API/releases/tags/$TAG" 2>/dev/null)"; then
-  echo "Found release $TAG."
-else
-  echo "Creating pre-release $TAG..."
-  BODY="$(python3 -c 'import json,sys; print(json.dumps({"tag_name": sys.argv[1], "target_commitish": sys.argv[2],
-    "name": "Threadkeeper Android (latest)", "prerelease": True,
-    "body": "Latest build of the Threadkeeper Android app. Install threadkeeper-android.apk on your phone."}))' "$TAG" "$HEAD_SHA")"
-  RELEASE="$(gh_api POST "$API/releases" -H "Content-Type: application/json" --data "$BODY")"
+# Start a fresh release each time, so GitHub shows today's date, the version in
+# the title, "Latest" on the repo page, and source code that matches the APK.
+if OLD="$(gh_api GET "$API/releases/tags/$TAG" 2>/dev/null)"; then
+  echo "Removing the previous $TAG release..."
+  gh_api DELETE "$API/releases/$(printf '%s' "$OLD" | json_field id)" >/dev/null
 fi
+gh_api DELETE "$API/git/refs/tags/$TAG" >/dev/null 2>&1 || true   # gone already is fine
+echo "Creating release $TAG for $VERSION_NAME..."
+BODY="$(python3 -c 'import json,sys; print(json.dumps({"tag_name": sys.argv[1], "target_commitish": sys.argv[2],
+  "name": "Threadkeeper Android " + sys.argv[3], "prerelease": False, "make_latest": "true",
+  "body": "Threadkeeper Android " + sys.argv[3] + ". Install threadkeeper-android.apk on your phone, or tap Update in the app."}))' "$TAG" "$HEAD_SHA" "$VERSION_NAME")"
+RELEASE="$(gh_api POST "$API/releases" -H "Content-Type: application/json" --data "$BODY")"
 RELEASE_ID="$(printf '%s' "$RELEASE" | json_field id)"
 UPLOAD_URL="$(printf '%s' "$RELEASE" | json_field upload_url)"
 UPLOAD_URL="${UPLOAD_URL%%\{*}"
