@@ -18,17 +18,17 @@ The app opens the Threadkeeper website full screen and adds:
   page through Android's share sheet. The link uses the public address
   (https://threadkeeper.com by default) with the same path, so the people
   you send it to don't get a home-network address;
-- long-press shortcuts on the app icon: Share, Reload and Server settings;
+- long-press shortcuts on the app icon: Share, Reload, Server settings and
+  Updates (check for updates);
 - links to other sites opening in your normal browser;
 - the phone's dark or light mode, followed at once, by the app's own screens
   and by the website (which has its own dark colours);
 - a bar at the bottom, "New version x.y.z available", when a newer build is
-  on the `android-latest` release. **Download** opens the APK in your
-  browser; **×** hides the bar until a still newer version is posted. The app
-  checks at most every 6 hours, when it starts; while the bar shows, the
-  Share button sits just above it.
+  on the `android-latest` release, with a one-tap **Update** (see
+  [Updates](#updates)).
 
-It only asks for internet access.
+It asks for internet access, and for permission to install apps (only used
+to install its own updates).
 
 ### Install
 
@@ -41,8 +41,27 @@ It only asks for internet access.
 3. Open **Threadkeeper**. On first launch it asks for your Threadkeeper
    server address (the one you would type in a browser), then opens it.
 
-To update, tap **Download** on the "New version" bar (or download from the
-release page) and install the new APK the same way; your settings stay.
+### Updates
+
+The app asks the `android-latest` release for `version.json` when it starts
+and whenever you come back to it, at most once an hour, in the background
+and silently on failure. When there is a newer version, a bar at the bottom
+says "New version x.y.z available" (the Share button sits just above it):
+
+- **Update** downloads the new APK inside the app ("Downloading… 45%";
+  **Cancel** stops it), checks that it is Threadkeeper, newer than the
+  installed version, and signed with the same key, then opens Android's
+  install screen; tap **Install** there. If the check fails, the file is
+  deleted and the bar says why. The first time, Android asks you to allow
+  Threadkeeper to install apps: allow it and go back; the update carries on.
+- **×** hides the bar until a still newer version is posted.
+
+To check by hand, tap **Check for updates** in Server settings, or
+long-press the icon and choose **Updates**. A manual check ignores the
+hourly limit and brings back a hidden version. It says "Checking…", then
+"You're up to date (x.y.z)", offers **Update**, or says "Couldn't check —
+try again later". Your settings stay across updates. You can still download
+the APK from the release page and install it by hand.
 
 ### Change the server address
 

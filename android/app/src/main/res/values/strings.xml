@@ -25,6 +25,20 @@
     <string name="retry">Retry</string>
     <string name="change_server">Change server</string>
     <string name="update_available">New version %1$s available</string>
-    <string name="update_download">Download</string>
+    <string name="update_download">Update</string>
+    <string name="update_cancel">Cancel</string>
+    <string name="update_checking">Checking…</string>
+    <string name="update_up_to_date">You\'re up to date (%1$s)</string>
+    <string name="update_check_failed">Couldn\'t check — try again later</string>
+    <string name="update_downloading">Downloading…</string>
+    <string name="update_downloading_percent">Downloading… %1$d%%</string>
+    <string name="update_failed_download">Download failed — try again later</string>
+    <string name="update_failed_unreadable">The download isn\'t a readable app, so it was deleted</string>
+    <string name="update_failed_signer">The download isn\'t signed like this app, so it was deleted</string>
+    <string name="update_failed_not_newer">The download isn\'t newer than this version, so it was deleted</string>
+    <string name="update_allow_installs">Allow Threadkeeper to install apps, then come back to update</string>
+    <string name="update_no_installer">Android\'s installer couldn\'t be opened</string>
+    <string name="check_updates">Check for updates</string>
+    <string name="shortcut_check_updates">Updates</string>
     <string name="update_dismiss">Dismiss</string>
 </resources>

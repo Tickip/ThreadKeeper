@@ -37,11 +37,19 @@ class UpdateCheckTest {
         assertTrue(UpdateCheck.shouldShow(remoteCode = 4, currentCode = 2, dismissedCode = 3))
     }
 
-    @Test fun checksAtMostEverySixHours() {
-        val six = UpdateCheck.INTERVAL_MS
+    @Test fun checksAtMostEveryHour() {
+        val hour = UpdateCheck.INTERVAL_MS
+        assertEquals(60L * 60 * 1000, hour)
         assertTrue(UpdateCheck.isDue(now = 1_000_000, lastCheck = 0))
-        assertFalse(UpdateCheck.isDue(now = 1_000_000 + six - 1, lastCheck = 1_000_000))
-        assertTrue(UpdateCheck.isDue(now = 1_000_000 + six, lastCheck = 1_000_000))
+        assertFalse(UpdateCheck.isDue(now = 1_000_000 + hour - 1, lastCheck = 1_000_000))
+        assertTrue(UpdateCheck.isDue(now = 1_000_000 + hour, lastCheck = 1_000_000))
+        // Clock went backwards.
         assertTrue(UpdateCheck.isDue(now = 500, lastCheck = 1_000_000))
+    }
+
+    @Test fun manualCheckIgnoresTheHourlyLimit() {
+        assertTrue(UpdateCheck.isDue(now = 1_000_001, lastCheck = 1_000_000, manual = true))
+        assertTrue(UpdateCheck.isDue(now = 1_000_000, lastCheck = 1_000_000, manual = true))
+        assertFalse(UpdateCheck.isDue(now = 1_000_001, lastCheck = 1_000_000, manual = false))
     }
 }

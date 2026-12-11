@@ -13,8 +13,8 @@ android {
         // 34: keeps the classic (non edge-to-edge) window.
         targetSdk = 34
         // The one place the version lives; the app reads it from BuildConfig.
-        versionCode = 4
-        versionName = "0.2.2"
+        versionCode = 5
+        versionName = "0.2.3"
     }
 
     buildFeatures {
@@ -60,5 +60,7 @@ android {
 
 dependencies {
     implementation("androidx.swiperefreshlayout:swiperefreshlayout:1.1.0")
+    // FileProvider, for handing a downloaded update to Android's installer.
+    implementation("androidx.core:core:1.1.0")
     testImplementation("junit:junit:4.13.2")
 }

@@ -30,4 +30,15 @@
             android:targetPackage="com.tickip.threadkeeper"
             android:targetClass="com.tickip.threadkeeper.SettingsActivity" />
     </shortcut>
+    <shortcut
+        android:shortcutId="check_updates"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_update"
+        android:shortcutShortLabel="@string/shortcut_check_updates"
+        android:shortcutLongLabel="@string/check_updates">
+        <intent
+            android:action="com.tickip.threadkeeper.CHECK_UPDATE"
+            android:targetPackage="com.tickip.threadkeeper"
+            android:targetClass="com.tickip.threadkeeper.MainActivity" />
+    </shortcut>
 </shortcuts>

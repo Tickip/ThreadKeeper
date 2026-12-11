@@ -9,6 +9,7 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Bundle
 import android.os.Message
+import android.provider.Settings
 import android.view.MotionEvent
 import android.view.View
 import android.webkit.CookieManager
@@ -24,6 +25,7 @@ import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
+import java.io.File
 
 /**
  * A full-screen WebView around the Threadkeeper website.
@@ -38,6 +40,11 @@ class MainActivity : Activity() {
         const val ACTION_SERVER_CHANGED = "com.tickip.threadkeeper.SERVER_CHANGED"
         const val ACTION_RELOAD = "com.tickip.threadkeeper.RELOAD"
         const val ACTION_SHARE = "com.tickip.threadkeeper.SHARE"
+        const val ACTION_CHECK_UPDATE = "com.tickip.threadkeeper.CHECK_UPDATE"
+        const val ACTION_INSTALL_UPDATE = "com.tickip.threadkeeper.INSTALL_UPDATE"
+
+        /** How long "You're up to date" and "Couldn't check" stay on the bar. */
+        private const val MESSAGE_MS = 4000L
 
         /**
          * True when the page itself, or the scrolling element under the finger,
@@ -70,6 +77,8 @@ class MainActivity : Activity() {
     private lateinit var shareButton: ImageButton
     private lateinit var updateBar: View
     private lateinit var updateText: TextView
+    private lateinit var updateAction: Button
+    private lateinit var updateDismiss: Button
 
     private var loadedServer: String? = null
 
@@ -78,6 +87,34 @@ class MainActivity : Activity() {
 
     /** The Share shortcut arrived before a page was ready; share once it is. */
     private var shareWhenLoaded = false
+
+    /** A "Check for updates" from the shortcut is showing "Checking…" on the bar. */
+    private var manualCheckRunning = false
+
+    /** Sent to Android's "Install unknown apps" screen; carry on when the user comes back. */
+    private var waitingForInstallPermission = false
+
+    /** A downloaded, checked APK held back until install permission is given. */
+    private var readyApk: File? = null
+
+    private val hideMessage = Runnable { showUpdateBarIfNeeded() }
+
+    private val installListener = object : UpdateInstall.Listener {
+        override fun onProgress(percent: Int) {
+            val text = if (percent < 0) getString(R.string.update_downloading)
+            else getString(R.string.update_downloading_percent, percent)
+            showBar(text, action = R.string.update_cancel, dismiss = false)
+        }
+
+        override fun onDone(result: UpdateInstall.Result) {
+            if (isFinishing || isDestroyed) return
+            when (result) {
+                is UpdateInstall.Result.Ready -> install(result.file)
+                is UpdateInstall.Result.Failed -> showBar(getString(result.messageRes), action = R.string.update_download)
+                UpdateInstall.Result.Cancelled -> showUpdateBarIfNeeded()
+            }
+        }
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -94,8 +131,10 @@ class MainActivity : Activity() {
         shareButton.setOnClickListener { sharePage() }
         updateBar = findViewById(R.id.update_bar)
         updateText = findViewById(R.id.update_text)
-        findViewById<Button>(R.id.update_download).setOnClickListener { openExternally(Uri.parse(UpdateCheck.APK_URL)) }
-        findViewById<Button>(R.id.update_dismiss).setOnClickListener { dismissUpdate() }
+        updateAction = findViewById(R.id.update_download)
+        updateDismiss = findViewById(R.id.update_dismiss)
+        updateAction.setOnClickListener { if (UpdateInstall.isRunning) UpdateInstall.cancel() else startUpdate() }
+        updateDismiss.setOnClickListener { dismissUpdate() }
 
         configureWebView()
         configureSwipe()
@@ -116,8 +155,16 @@ class MainActivity : Activity() {
         }
         if (!rebuilt && intent?.action == ACTION_SHARE) shareWhenLoaded = true
 
+        // A fresh start: APKs from earlier updates are no longer needed.
+        if (!rebuilt) UpdateInstall.cleanUp(this)
         showUpdateBarIfNeeded()
-        checkForUpdate()
+        // Re-attaches a download that was running before a rebuild.
+        UpdateInstall.listener = installListener
+        // The automatic check runs in onResume, which follows at once.
+        if (!rebuilt) when (intent?.action) {
+            ACTION_CHECK_UPDATE -> checkForUpdate(manual = true)
+            ACTION_INSTALL_UPDATE -> startUpdate()
+        }
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -126,12 +173,15 @@ class MainActivity : Activity() {
             ACTION_RELOAD -> retry()
             ACTION_SERVER_CHANGED -> prefs.serverUrl?.let { loadStart(it, ignoreLast = true) }
             ACTION_SHARE -> sharePage()
+            ACTION_CHECK_UPDATE -> checkForUpdate(manual = true)
+            ACTION_INSTALL_UPDATE -> startUpdate()
         }
     }
 
     override fun onResume() {
         super.onResume()
         web.onResume()
+        resumeUpdate()
         val server = prefs.serverUrl ?: return
         if (Prefs.origin(server) != Prefs.origin(loadedServer)) loadStart(server, ignoreLast = true)
     }
@@ -148,6 +198,8 @@ class MainActivity : Activity() {
     }
 
     override fun onDestroy() {
+        if (UpdateInstall.listener === installListener) UpdateInstall.listener = null
+        updateBar.removeCallbacks(hideMessage)
         web.destroy()
         super.onDestroy()
     }
@@ -231,36 +283,120 @@ class MainActivity : Activity() {
 
     // ── newer version on GitHub ────────────────────────────────────────
 
-    /** Ask GitHub for version.json at most every 6 hours, on a background thread; failures are silent. */
-    private fun checkForUpdate() {
-        val now = System.currentTimeMillis()
-        if (!UpdateCheck.isDue(now, prefs.lastUpdateCheck)) return
-        prefs.lastUpdateCheck = now
-        Thread {
-            val remote = UpdateCheck.fetch() ?: return@Thread
-            runOnUiThread {
-                if (isFinishing || isDestroyed) return@runOnUiThread
-                prefs.availableVersionCode = remote.versionCode
-                prefs.availableVersionName = remote.versionName
-                showUpdateBarIfNeeded()
+    /** Back in the app: carry on after the install-permission screen, refresh the bar, check (gated). */
+    private fun resumeUpdate() {
+        if (waitingForInstallPermission) {
+            waitingForInstallPermission = false
+            val apk = readyApk
+            readyApk = null
+            if (packageManager.canRequestPackageInstalls()) {
+                if (apk != null && apk.exists()) install(apk) else startUpdate()
+                return
             }
-        }.apply { isDaemon = true; name = "update-check" }.start()
+        }
+        if (!isBarBusy()) showUpdateBarIfNeeded()
+        checkForUpdate(manual = false)
+    }
+
+    private fun isBarBusy() = manualCheckRunning || UpdateInstall.isRunning
+
+    /**
+     * Ask GitHub for version.json on a background thread. Automatic checks run at most
+     * once an hour and fail silently; a [manual] one (the shortcut) always runs, shows
+     * "Checking…", then the result, and brings back a dismissed version.
+     */
+    private fun checkForUpdate(manual: Boolean) {
+        val now = System.currentTimeMillis()
+        if (!UpdateCheck.isDue(now, prefs.lastUpdateCheck, manual)) return
+        if (manual && UpdateInstall.isRunning) return
+        prefs.lastUpdateCheck = now
+        if (manual) {
+            manualCheckRunning = true
+            showBar(getString(R.string.update_checking), action = null, dismiss = false)
+        }
+        UpdateCheck.request(prefs) { remote ->
+            if (isFinishing || isDestroyed) return@request
+            if (manual) manualCheckRunning = false
+            if (UpdateInstall.isRunning || manualCheckRunning) return@request
+            when {
+                !manual -> showUpdateBarIfNeeded()
+                remote == null -> showMessage(getString(R.string.update_check_failed))
+                remote.versionCode > BuildConfig.VERSION_CODE -> {
+                    prefs.dismissedVersionCode = 0
+                    showUpdateBarIfNeeded()
+                }
+                else -> showMessage(getString(R.string.update_up_to_date, BuildConfig.VERSION_NAME))
+            }
+        }
     }
 
     private fun showUpdateBarIfNeeded() {
+        updateBar.removeCallbacks(hideMessage)
         val code = prefs.availableVersionCode
         val name = prefs.availableVersionName
         if (name != null && UpdateCheck.shouldShow(code, BuildConfig.VERSION_CODE, prefs.dismissedVersionCode)) {
-            updateText.text = getString(R.string.update_available, name)
-            updateBar.visibility = View.VISIBLE
+            showBar(getString(R.string.update_available, name), action = R.string.update_download)
         } else {
             updateBar.visibility = View.GONE
         }
     }
 
+    /** The bar with [text], an optional action button ([action] = its label) and the × when [dismiss]. */
+    private fun showBar(text: String, action: Int?, dismiss: Boolean = true) {
+        updateBar.removeCallbacks(hideMessage)
+        updateText.text = text
+        if (action != null) updateAction.setText(action)
+        updateAction.visibility = if (action != null) View.VISIBLE else View.GONE
+        updateDismiss.visibility = if (dismiss) View.VISIBLE else View.GONE
+        updateBar.visibility = View.VISIBLE
+    }
+
+    /** A short note on the bar that goes away by itself. */
+    private fun showMessage(text: String) {
+        showBar(text, action = null)
+        updateBar.postDelayed(hideMessage, MESSAGE_MS)
+    }
+
     private fun dismissUpdate() {
         prefs.dismissedVersionCode = prefs.availableVersionCode
+        updateBar.removeCallbacks(hideMessage)
         updateBar.visibility = View.GONE
+    }
+
+    /** "Update": download, check and install; asks for install permission first if needed. */
+    private fun startUpdate() {
+        if (UpdateInstall.isRunning) return
+        if (!packageManager.canRequestPackageInstalls()) {
+            askInstallPermission()
+            return
+        }
+        showBar(getString(R.string.update_downloading), action = R.string.update_cancel, dismiss = false)
+        UpdateInstall.start(this)
+    }
+
+    private fun install(apk: File) {
+        if (!packageManager.canRequestPackageInstalls()) {
+            readyApk = apk
+            askInstallPermission()
+            return
+        }
+        try {
+            startActivity(UpdateInstall.installIntent(this, apk))
+            showUpdateBarIfNeeded()
+        } catch (_: Exception) {
+            showBar(getString(R.string.update_no_installer), action = R.string.update_download)
+        }
+    }
+
+    /** Android asks once per app: "Install unknown apps" for Threadkeeper. */
+    private fun askInstallPermission() {
+        Toast.makeText(this, R.string.update_allow_installs, Toast.LENGTH_LONG).show()
+        try {
+            startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
+            waitingForInstallPermission = true
+        } catch (_: ActivityNotFoundException) {
+            showBar(getString(R.string.update_no_installer), action = R.string.update_download)
+        }
     }
 
     // ── pull down to refresh ───────────────────────────────────────────
