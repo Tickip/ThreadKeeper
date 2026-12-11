@@ -36,8 +36,8 @@ It only asks for internet access.
 2. Open the downloaded file. Android will ask you to allow installs from
    your browser (Settings → Apps → *your browser* → Install unknown apps →
    Allow). Allow it, go back and tap **Install**.
-3. Open **Threadkeeper**. It goes straight to the built-in address,
-   `http://192.0.2.10:8765`, with no set-up.
+3. Open **Threadkeeper**. On first launch it asks for your Threadkeeper
+   server address (the one you would type in a browser), then opens it.
 
 To update, tap **Download** on the "New version" bar (or download from the
 release page) and install the new APK the same way; your settings stay.
@@ -48,12 +48,12 @@ Long-press the Threadkeeper icon and choose **Server settings** (or tap
 **Change server** on the "Can't reach Threadkeeper" screen). There are two fields:
 
 - the top field, the **server address**: the website the app opens, for example
-  `http://192.0.2.10:8765` now, or `https://threadkeeper.com` later.
+  `http://192.0.2.10:8765` or `https://threadkeeper.com`.
 - **Public share address**, below it: the address shared links point to
   (default `https://threadkeeper.com`).
 
-Tap **Save and open**. Leaving a field blank, or tapping **Use the built-in
-addresses**, puts the defaults back.
+Tap **Save and open**. Leaving the share address blank, or tapping **Use the
+default share address**, puts `https://threadkeeper.com` back.
 
 ### Build
 

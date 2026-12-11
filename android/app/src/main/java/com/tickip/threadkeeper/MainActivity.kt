@@ -101,7 +101,10 @@ class MainActivity : Activity() {
         configureSwipe()
 
         val server = prefs.serverUrl
-        if (savedInstanceState != null && web.restoreState(savedInstanceState) != null) {
+        if (server == null) {
+            // First launch: no server yet. The settings screen asks for one; onResume loads it.
+            openSettings()
+        } else if (savedInstanceState != null && web.restoreState(savedInstanceState) != null) {
             loadedServer = server
         } else {
             loadStart(server)
@@ -116,7 +119,7 @@ class MainActivity : Activity() {
         super.onNewIntent(intent)
         when (intent.action) {
             ACTION_RELOAD -> retry()
-            ACTION_SERVER_CHANGED -> loadStart(prefs.serverUrl, ignoreLast = true)
+            ACTION_SERVER_CHANGED -> prefs.serverUrl?.let { loadStart(it, ignoreLast = true) }
             ACTION_SHARE -> sharePage()
         }
     }
@@ -124,7 +127,7 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         web.onResume()
-        val server = prefs.serverUrl
+        val server = prefs.serverUrl ?: return
         if (Prefs.origin(server) != Prefs.origin(loadedServer)) loadStart(server, ignoreLast = true)
     }
 
@@ -167,7 +170,7 @@ class MainActivity : Activity() {
     private fun retry() {
         hideError()
         val current = web.url
-        if (current.isNullOrEmpty() || current == "about:blank") loadStart(prefs.serverUrl) else web.reload()
+        if (current.isNullOrEmpty() || current == "about:blank") prefs.serverUrl?.let { loadStart(it) } else web.reload()
     }
 
     private fun openSettings() {
@@ -276,7 +279,12 @@ class MainActivity : Activity() {
         swipe.setOnRefreshListener {
             hideError()
             val current = web.url
-            if (current.isNullOrEmpty() || current == "about:blank") loadStart(prefs.serverUrl) else web.reload()
+            val server = prefs.serverUrl
+            when {
+                !current.isNullOrEmpty() && current != "about:blank" -> web.reload()
+                server != null -> loadStart(server)
+                else -> { swipe.isRefreshing = false; openSettings() }
+            }
         }
     }
 

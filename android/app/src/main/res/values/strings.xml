@@ -3,10 +3,12 @@
     <string name="app_name">Threadkeeper</string>
     <string name="settings_title">Server</string>
     <string name="settings_intro">Address of the Threadkeeper website the app opens. Use the same address you would type in a browser.</string>
+    <string name="first_run">Enter your Threadkeeper server address to start.</string>
+    <string name="server_hint">http://192.0.2.10:8765</string>
     <string name="share_base_label">Public share address</string>
     <string name="share_base_intro">Links you share use this address instead of the server address above, so people you send them to can open them. The page path stays the same.</string>
     <string name="save">Save and open</string>
-    <string name="reset">Use the built-in addresses</string>
+    <string name="reset">Use the default share address</string>
     <string name="version">Version %1$s</string>
     <string name="bad_server">Enter a server address like http://192.0.2.10:8765</string>
     <string name="bad_share_base">Enter a share address like https://threadkeeper.com</string>

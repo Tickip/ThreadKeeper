@@ -7,9 +7,19 @@ import java.net.URI
 class Prefs(context: Context) {
     private val sp = context.getSharedPreferences("threadkeeper", Context.MODE_PRIVATE)
 
-    /** The site the app shows. Falls back to the built-in address, so the first run needs no set-up. */
-    var serverUrl: String
-        get() = sp.getString("server_url", null) ?: DEFAULT_SERVER
+    /**
+     * The site the app shows; null until one is entered, and the app then opens
+     * the settings screen. Versions before 0.2.1 had a built-in address and saved
+     * no server, only the last page; that page's origin is taken over once, so
+     * those installs are not asked again.
+     */
+    var serverUrl: String?
+        get() {
+            sp.getString("server_url", null)?.let { return it }
+            val migrated = serverFromLastPage(sp.getString("last_url", null)) ?: return null
+            sp.edit().putString("server_url", migrated).apply()
+            return migrated
+        }
         set(value) = sp.edit().putString("server_url", value).remove("last_url").apply()
 
     /** Where shared links point, so people you share with don't get a home-network address. */
@@ -41,10 +51,9 @@ class Prefs(context: Context) {
         set(value) = sp.edit().putInt("update_dismissed", value).apply()
 
     companion object {
-        const val DEFAULT_SERVER = "http://192.0.2.10:8765/"
         const val DEFAULT_SHARE_BASE = "https://threadkeeper.com/"
 
-        /** "192.0.2.5:8765" → "http://192.0.2.5:8765/"; returns null when it is not a usable URL. */
+        /** "192.0.2.10:8765" → "http://192.0.2.10:8765/"; returns null when it is not a usable URL. */
         fun normalize(input: String): String? {
             var s = input.trim()
             if (s.isEmpty()) return null
@@ -57,6 +66,21 @@ class Prefs(context: Context) {
                 s = s.substring(0, cut) + "/" + s.substring(cut)
             }
             return s
+        }
+
+        /**
+         * The server address for an install that saved only a last page:
+         * "http://192.0.2.10:8765/threads/4" → "http://192.0.2.10:8765/".
+         * Keeps a port only when it is not the scheme's default.
+         */
+        fun serverFromLastPage(lastUrl: String?): String? {
+            if (origin(lastUrl) == null) return null
+            val uri = parse(lastUrl!!) ?: return null
+            val scheme = uri.scheme.lowercase()
+            if (scheme != "http" && scheme != "https") return null
+            val defaultPort = if (scheme == "https") 443 else 80
+            val port = if (uri.port == -1 || uri.port == defaultPort) "" else ":${uri.port}"
+            return "$scheme://${uri.host.lowercase()}$port/"
         }
 
         /** scheme://host:port, used to decide what stays inside the app. */

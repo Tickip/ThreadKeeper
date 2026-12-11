@@ -9,7 +9,7 @@ import android.widget.Button
 import android.widget.EditText
 import android.widget.TextView
 
-/** The server address, and the public address shared links point to. Blank fields use the built-in defaults. */
+/** The server address, and the public address shared links point to. A blank share address uses the default. */
 class SettingsActivity : Activity() {
     private lateinit var prefs: Prefs
 
@@ -21,19 +21,20 @@ class SettingsActivity : Activity() {
         val url = findViewById<EditText>(R.id.url)
         val shareBase = findViewById<EditText>(R.id.share_base)
         val error = findViewById<TextView>(R.id.error)
-        url.setText(prefs.serverUrl)
-        url.hint = Prefs.DEFAULT_SERVER
+        val saved = prefs.serverUrl
+        url.setText(saved ?: "")
+        // First launch: no server yet, so say what the screen wants.
+        if (saved == null) findViewById<TextView>(R.id.first_run).visibility = View.VISIBLE
         shareBase.setText(prefs.shareBase)
         shareBase.hint = Prefs.DEFAULT_SHARE_BASE
         findViewById<TextView>(R.id.version).text = getString(R.string.version, BuildConfig.VERSION_NAME)
 
         findViewById<Button>(R.id.reset).setOnClickListener {
-            url.setText(Prefs.DEFAULT_SERVER)
             shareBase.setText(Prefs.DEFAULT_SHARE_BASE)
         }
 
         fun save() {
-            val server = url.text.toString().let { if (it.isBlank()) Prefs.DEFAULT_SERVER else Prefs.normalize(it) }
+            val server = Prefs.normalize(url.text.toString())
             val base = shareBase.text.toString().let { if (it.isBlank()) Prefs.DEFAULT_SHARE_BASE else Prefs.normalize(it) }
             if (server == null || base == null) {
                 error.text = getString(if (server == null) R.string.bad_server else R.string.bad_share_base)

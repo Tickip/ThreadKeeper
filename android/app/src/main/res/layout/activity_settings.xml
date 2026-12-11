@@ -19,6 +19,16 @@
             android:textStyle="bold" />
 
         <TextView
+            android:id="@+id/first_run"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_marginTop="8dp"
+            android:text="@string/first_run"
+            android:textColor="@color/text"
+            android:textSize="16sp"
+            android:visibility="gone" />
+
+        <TextView
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:layout_marginTop="8dp"
@@ -29,6 +39,7 @@
         <EditText
             android:id="@+id/url"
             android:layout_width="match_parent"
+            android:hint="@string/server_hint"
             android:layout_height="wrap_content"
             android:layout_marginTop="16dp"
             android:importantForAutofill="no"
