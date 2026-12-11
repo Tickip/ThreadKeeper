@@ -1,11 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <color name="bg">#F7F5F0</color>
-    <color name="surface">#FFFFFF</color>
-    <color name="text">#1D1F23</color>
-    <color name="text_dim">#5F6570</color>
-    <color name="accent">#1F5C7A</color>
-    <color name="error">#B3261E</color>
+    <!-- Light colours: the website's :root variables (site/app.css). Dark ones are in values-night/. -->
+    <color name="bg">#F6F7F9</color>        <!-- site: bg -->
+    <color name="surface">#FFFFFF</color>   <!-- site: card (the site's top bar) -->
+    <color name="text">#16181D</color>      <!-- site: fg -->
+    <color name="text_dim">#667085</color>  <!-- site: muted -->
+    <color name="accent">#3538CD</color>    <!-- site: accent -->
+    <color name="on_accent">#FFFFFF</color> <!-- text on accent: white, like the site's buttons -->
+    <color name="error">#B42318</color>     <!-- site: against -->
+    <bool name="light_bars">true</bool>
+    <!-- Launcher icon only; the same in both modes. -->
     <color name="icon_bg">#1F3A4D</color>
     <color name="icon_line">#F3EBDD</color>
 </resources>

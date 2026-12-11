@@ -1,13 +1,19 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <style name="Theme.Threadkeeper.Base" parent="android:Theme.Material.Light.NoActionBar">
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- Light platform theme; values-night/ swaps in the dark one, so the app follows the phone. -->
+    <style name="Theme.Threadkeeper.Platform" parent="android:Theme.Material.Light.NoActionBar" />
+
+    <style name="Theme.Threadkeeper.Base" parent="Theme.Threadkeeper.Platform">
         <item name="android:windowBackground">@color/bg</item>
-        <item name="android:statusBarColor">@color/bg</item>
+        <item name="android:statusBarColor">@color/surface</item>
         <item name="android:navigationBarColor">@color/bg</item>
-        <item name="android:windowLightStatusBar">true</item>
+        <item name="android:windowLightStatusBar">@bool/light_bars</item>
         <item name="android:colorAccent">@color/accent</item>
         <item name="android:colorPrimary">@color/accent</item>
         <item name="android:textColorPrimary">@color/text</item>
+        <item name="android:textColorSecondary">@color/text_dim</item>
+        <!-- WebView (targetSdk 33+) answers the page's prefers-color-scheme from this. -->
+        <item name="android:isLightTheme" tools:targetApi="29">@bool/light_bars</item>
     </style>
 
     <style name="Theme.Threadkeeper" parent="Theme.Threadkeeper.Base" />

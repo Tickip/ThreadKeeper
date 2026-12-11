@@ -100,16 +100,21 @@ class MainActivity : Activity() {
         configureWebView()
         configureSwipe()
 
+        // Dark or light mode switched while open: uiMode is not in the manifest's configChanges,
+        // so Android rebuilds this screen with the night or day theme and colours, and the WebView
+        // comes back from savedInstanceState (page, history, scroll) with the matching
+        // prefers-color-scheme. savedInstanceState != null means such a rebuild, not a fresh launch.
+        val rebuilt = savedInstanceState != null
         val server = prefs.serverUrl
         if (server == null) {
             // First launch: no server yet. The settings screen asks for one; onResume loads it.
-            openSettings()
-        } else if (savedInstanceState != null && web.restoreState(savedInstanceState) != null) {
+            if (!rebuilt) openSettings()
+        } else if (rebuilt && web.restoreState(savedInstanceState!!) != null) {
             loadedServer = server
         } else {
             loadStart(server)
         }
-        if (intent?.action == ACTION_SHARE) shareWhenLoaded = true
+        if (!rebuilt && intent?.action == ACTION_SHARE) shareWhenLoaded = true
 
         showUpdateBarIfNeeded()
         checkForUpdate()
@@ -305,6 +310,11 @@ class MainActivity : Activity() {
             userAgentString = "$userAgentString ThreadkeeperApp/${BuildConfig.VERSION_NAME}"
         }
         CookieManager.getInstance().setAcceptCookie(true)
+        // The page's own background until it paints, so dark mode has no white flash.
+        // The page picks its colours from prefers-color-scheme, which WebView takes from the
+        // theme's isLightTheme (targetSdk 33+). Algorithmic darkening stays off (the default):
+        // the site has its own dark styles.
+        web.setBackgroundColor(getColor(R.color.bg))
 
         web.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {

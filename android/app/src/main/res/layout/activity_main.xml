@@ -54,7 +54,7 @@
             android:id="@+id/update_bar"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
-            android:background="@color/icon_bg"
+            android:background="@color/accent"
             android:clickable="true"
             android:elevation="6dp"
             android:focusable="true"
@@ -70,7 +70,7 @@
                 android:layout_width="0dp"
                 android:layout_height="wrap_content"
                 android:layout_weight="1"
-                android:textColor="@color/icon_line"
+                android:textColor="@color/on_accent"
                 android:textSize="14sp" />
 
             <Button
@@ -79,7 +79,7 @@
                 android:layout_width="wrap_content"
                 android:layout_height="wrap_content"
                 android:text="@string/update_download"
-                android:textColor="@color/icon_line"
+                android:textColor="@color/on_accent"
                 android:textStyle="bold" />
 
             <Button
@@ -90,7 +90,7 @@
                 android:minWidth="48dp"
                 android:contentDescription="@string/update_dismiss"
                 android:text="×"
-                android:textColor="@color/icon_line"
+                android:textColor="@color/on_accent"
                 android:textSize="20sp" />
         </LinearLayout>
     </LinearLayout>
@@ -133,7 +133,7 @@
 
         <Button
             android:id="@+id/change_server"
-            style="@android:style/Widget.Material.Light.Button.Borderless.Colored"
+            style="@android:style/Widget.Material.Button.Borderless.Colored"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
             android:text="@string/change_server" />

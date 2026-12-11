@@ -20,6 +20,8 @@ The app opens the Threadkeeper website full screen and adds:
   you send it to don't get a home-network address;
 - long-press shortcuts on the app icon: Share, Reload and Server settings;
 - links to other sites opening in your normal browser;
+- the phone's dark or light mode, followed at once, by the app's own screens
+  and by the website (which has its own dark colours);
 - a bar at the bottom, "New version x.y.z available", when a newer build is
   on the `android-latest` release. **Download** opens the APK in your
   browser; **×** hides the bar until a still newer version is posted. The app
