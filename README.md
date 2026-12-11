@@ -118,3 +118,9 @@ APK and `version.json` to `android-latest`. It needs two repository secrets:
 - `ANDROID_KEYSTORE_PASSWORD`: its password
 
 Without them it still builds, with the debug key, but publishes nothing.
+
+## License
+
+The app's code is under the [MIT License](LICENSE). Libraries it ships with are listed in
+[THIRD_PARTY_NOTICES.md](THIRD_PARTY_NOTICES.md). The license covers this app only, not the Threadkeeper
+website or its content.
