@@ -4,6 +4,9 @@ Threadkeeper is a read-only news website that follows stories, their
 developments and the threads that tie them together. This repository holds
 the Threadkeeper Android app, a thin wrapper around the website.
 
+This repository is public and holds no secrets: no signing key, password or
+token is stored in it or its history. Those live only on the build machine.
+
 ## The Android app
 
 The app opens the Threadkeeper website full screen and adds:
@@ -16,7 +19,12 @@ The app opens the Threadkeeper website full screen and adds:
   (https://threadkeeper.com by default) with the same path, so the people
   you send it to don't get a home-network address;
 - long-press shortcuts on the app icon: Share, Reload and Server settings;
-- links to other sites opening in your normal browser.
+- links to other sites opening in your normal browser;
+- a bar at the bottom, "New version x.y.z available", when a newer build is
+  on the `android-latest` release. **Download** opens the APK in your
+  browser; **×** hides the bar until a still newer version is posted. The app
+  checks at most every 6 hours, when it starts; while the bar shows, the
+  Share button sits just above it.
 
 It only asks for internet access.
 
@@ -31,7 +39,8 @@ It only asks for internet access.
 3. Open **Threadkeeper**. It goes straight to the built-in address,
    `http://192.0.2.10:8765`, with no set-up.
 
-To update, download and install the new APK the same way; your settings stay.
+To update, tap **Download** on the "New version" bar (or download from the
+release page) and install the new APK the same way; your settings stay.
 
 ### Change the server address
 
@@ -53,7 +62,7 @@ Needs JDK 17 and the Android SDK (platform 35, build-tools 35.0.0).
 ```
 cd android
 ./gradlew assembleDebug          # app/build/outputs/apk/debug/app-debug.apk
-./gradlew testDebugUnitTest      # address and share-link tests
+./gradlew testDebugUnitTest      # address, share-link and update-check tests
 ```
 
 The version is set once, in `android/app/build.gradle.kts`
@@ -67,11 +76,43 @@ variables are set, and with the Android debug key otherwise:
 - `THREADKEEPER_KEYSTORE`: path to the PKCS12 keystore (key alias `threadkeeper`)
 - `THREADKEEPER_KEYSTORE_PASSWORD`: its password (store and key)
 
-The key is never stored in this repository. On GitHub, the
-`.github/workflows/android.yml` workflow builds on every push to `main`
-that touches `android/` (or by hand from the Actions tab) and replaces
-`threadkeeper-android.apk` on the `android-latest` pre-release. It needs two
-repository secrets:
+The key is never stored in this repository.
+
+### Publish a release (on the build machine)
+
+Bump `versionCode` and `versionName` in `android/app/build.gradle.kts`,
+commit, push, then run:
+
+```
+export JAVA_HOME=$HOME/jdk-17 ANDROID_HOME=$HOME/android-sdk
+tools/release.sh --dry-run   # build and check the signature only
+tools/release.sh             # build, check, publish
+```
+
+`tools/release.sh` reads three files from `~/.config/threadkeeper-app/`
+(outside the repository; trailing whitespace and newlines are ignored):
+
+- `keystore-b64.txt`: the keystore, base64-encoded
+- `keystore-password.txt`: its password
+- `github-token.txt`: a GitHub token that can write releases on this repository
+
+It refuses to run if any of them is empty, or if the working tree has
+uncommitted changes or `HEAD` is not what the remote has for the branch. It
+then decodes the key into a private temporary folder (deleted on exit), runs
+`assembleRelease`, checks with `apksigner` that the APK carries the release
+certificate (SHA-256 `b92d200d36280819801e7c67e79aae1fcb40a63575a6f075fc500f54ec9f78e3`),
+writes `version.json` from the Gradle version, and through the GitHub API
+finds or creates the `android-latest` pre-release, deletes the old
+`threadkeeper-android.apk` and `version.json` and uploads the new ones. The
+app reads that `version.json` to offer the update. `--dry-run` does
+everything except the GitHub calls. The token, password and key are never
+printed. It needs `curl`, `python3` and the Android build-tools.
+
+### GitHub Actions (by hand only)
+
+`.github/workflows/android.yml` runs only when you press **Run workflow** on
+the Actions tab; pushes do not build. It does the same build and uploads the
+APK and `version.json` to `android-latest`. It needs two repository secrets:
 
 - `ANDROID_KEYSTORE_B64`: the keystore file, base64-encoded
 - `ANDROID_KEYSTORE_PASSWORD`: its password

@@ -13,15 +13,15 @@ android {
         // 34: keeps the classic (non edge-to-edge) window.
         targetSdk = 34
         // The one place the version lives; the app reads it from BuildConfig.
-        versionCode = 1
-        versionName = "0.1.0"
+        versionCode = 2
+        versionName = "0.2.0"
     }
 
     buildFeatures {
         buildConfig = true
     }
 
-    // Release signing comes from the environment (GitHub secrets in CI) and is
+    // Release signing comes from the environment (tools/release.sh, or GitHub secrets) and is
     // never stored in the repository. Without it, builds use the Android debug key.
     val keystorePath = System.getenv("THREADKEEPER_KEYSTORE")
     val keystorePassword = System.getenv("THREADKEEPER_KEYSTORE_PASSWORD")

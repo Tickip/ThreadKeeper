@@ -1,8 +1,7 @@
 name: Android app
+# Builds run only when the Run workflow button is pressed. Normal releases are
+# built on the owner's machine with tools/release.sh.
 on:
-  push:
-    branches: [main]
-    paths: ['android/**', '.github/workflows/android.yml']
   workflow_dispatch:
 
 permissions:
@@ -42,7 +41,12 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           cp android/app/build/outputs/apk/release/app-release.apk threadkeeper-android.apk
+          code="$(sed -nE 's/^[[:space:]]*versionCode[[:space:]]*=[[:space:]]*([0-9]+).*/\1/p' android/app/build.gradle.kts | head -n1)"
+          name="$(sed -nE 's/^[[:space:]]*versionName[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' android/app/build.gradle.kts | head -n1)"
+          test -n "$code" && test -n "$name"
+          printf '{"versionCode": %s, "versionName": "%s"}\n' "$code" "$name" > version.json
+          cat version.json
           gh release view android-latest >/dev/null 2>&1 || \
             gh release create android-latest --title "Threadkeeper Android (latest)" \
-              --notes "Latest build of the Threadkeeper Android app from main. Install threadkeeper-android.apk on your phone." --prerelease
-          gh release upload android-latest threadkeeper-android.apk --clobber
+              --notes "Latest build of the Threadkeeper Android app. Install threadkeeper-android.apk on your phone." --prerelease
+          gh release upload android-latest threadkeeper-android.apk version.json --clobber

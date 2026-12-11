@@ -25,21 +25,75 @@
         android:progressTint="@color/accent"
         android:visibility="gone" />
 
-    <!-- Small, semi-transparent share button in the bottom corner. -->
-    <ImageButton
-        android:id="@+id/share"
-        android:layout_width="44dp"
-        android:layout_height="44dp"
-        android:layout_gravity="bottom|end"
-        android:layout_margin="16dp"
-        android:alpha="0.85"
-        android:background="@drawable/share_button_bg"
-        android:contentDescription="@string/share"
-        android:elevation="4dp"
-        android:padding="11dp"
-        android:scaleType="fitCenter"
-        android:src="@drawable/ic_share"
-        android:tooltipText="@string/share" />
+    <!-- Bottom stack: the share button sits above the update bar, so it moves up
+         while the bar shows. The stack itself takes no touches. -->
+    <LinearLayout
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:layout_gravity="bottom"
+        android:orientation="vertical">
+
+        <!-- Small, semi-transparent share button in the bottom corner. -->
+        <ImageButton
+            android:id="@+id/share"
+            android:layout_width="44dp"
+            android:layout_height="44dp"
+            android:layout_gravity="end"
+            android:layout_margin="16dp"
+            android:alpha="0.85"
+            android:background="@drawable/share_button_bg"
+            android:contentDescription="@string/share"
+            android:elevation="4dp"
+            android:padding="11dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_share"
+            android:tooltipText="@string/share" />
+
+        <!-- "New version x.y.z available": shown when GitHub has a newer build. -->
+        <LinearLayout
+            android:id="@+id/update_bar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@color/icon_bg"
+            android:clickable="true"
+            android:elevation="6dp"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:minHeight="48dp"
+            android:orientation="horizontal"
+            android:paddingStart="16dp"
+            android:paddingEnd="4dp"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/update_text"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:textColor="@color/icon_line"
+                android:textSize="14sp" />
+
+            <Button
+                android:id="@+id/update_download"
+                style="@android:style/Widget.Material.Button.Borderless"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/update_download"
+                android:textColor="@color/icon_line"
+                android:textStyle="bold" />
+
+            <Button
+                android:id="@+id/update_dismiss"
+                style="@android:style/Widget.Material.Button.Borderless"
+                android:layout_width="48dp"
+                android:layout_height="48dp"
+                android:minWidth="48dp"
+                android:contentDescription="@string/update_dismiss"
+                android:text="×"
+                android:textColor="@color/icon_line"
+                android:textSize="20sp" />
+        </LinearLayout>
+    </LinearLayout>
 
     <LinearLayout
         android:id="@+id/error"

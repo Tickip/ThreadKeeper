@@ -1,0 +1,157 @@
+#!/usr/bin/env bash
+# Build the signed release APK on this machine and publish it, with
+# version.json, to the android-latest pre-release on GitHub.
+#
+#   tools/release.sh            build, verify, publish
+#   tools/release.sh --dry-run  build and verify only; no GitHub API calls
+#
+# Secrets are read from ~/.config/threadkeeper-app/ (never from the repo):
+#   keystore-b64.txt       the PKCS12 keystore, base64
+#   keystore-password.txt  its password (store and key)
+#   github-token.txt       a token that can write releases on Tickip/ThreadKeeper
+# The token, password and key are never printed.
+set -euo pipefail
+
+REPO="Tickip/ThreadKeeper"
+TAG="android-latest"
+APK_NAME="threadkeeper-android.apk"
+CERT_SHA256="b92d200d36280819801e7c67e79aae1fcb40a63575a6f075fc500f54ec9f78e3"
+CONFIG_DIR="${THREADKEEPER_CONFIG_DIR:-$HOME/.config/threadkeeper-app}"
+API="https://api.github.com/repos/$REPO"
+
+DRY_RUN=0
+case "${1:-}" in
+  "") ;;
+  --dry-run) DRY_RUN=1 ;;
+  -h|--help) sed -n '2,13p' "$0"; exit 0 ;;
+  *) echo "release.sh: unknown argument: $1 (use --dry-run)" >&2; exit 2 ;;
+esac
+
+die() { echo "release.sh: $*" >&2; exit 1; }
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+cd "$ROOT"
+
+# ── secrets ──────────────────────────────────────────────────────────
+read_secret() {  # file, mode: "all" strips every whitespace, "ends" only leading/trailing
+  local f="$CONFIG_DIR/$1" v
+  [ -r "$f" ] || die "missing $f"
+  v="$(cat "$f")"
+  if [ "$2" = all ]; then
+    v="${v//[[:space:]]/}"
+  else
+    v="${v#"${v%%[![:space:]]*}"}"
+    v="${v%"${v##*[![:space:]]}"}"
+  fi
+  [ -n "$v" ] || die "$f is empty; fill it in first"
+  printf '%s' "$v"
+}
+KEY_B64="$(read_secret keystore-b64.txt all)"
+KEY_PASSWORD="$(read_secret keystore-password.txt ends)"
+GH_TOKEN="$(read_secret github-token.txt all)"
+
+# ── git state ────────────────────────────────────────────────────────
+[ -z "$(git status --porcelain)" ] || die "the git tree has uncommitted changes; commit or stash them first"
+BRANCH="$(git symbolic-ref --quiet --short HEAD)" || die "HEAD is detached; check out a branch"
+HEAD_SHA="$(git rev-parse HEAD)"
+REMOTE_SHA="$(git ls-remote origin "refs/heads/$BRANCH" | cut -f1)" || die "cannot reach the git remote"
+[ -n "$REMOTE_SHA" ] || die "branch $BRANCH is not on the remote; push it first"
+[ "$REMOTE_SHA" = "$HEAD_SHA" ] || die "HEAD ($HEAD_SHA) is not what the remote has for $BRANCH ($REMOTE_SHA); push or pull first"
+
+# ── temp dir with the key, removed on exit ───────────────────────────
+WORK="$(mktemp -d)"
+trap 'rm -rf "$WORK"' EXIT
+chmod 700 "$WORK"
+( umask 077; printf '%s' "$KEY_B64" | base64 -d > "$WORK/threadkeeper.jks" ) 2>/dev/null \
+  || die "keystore-b64.txt is not valid base64"
+unset KEY_B64
+
+# ── build ────────────────────────────────────────────────────────────
+: "${JAVA_HOME:?set JAVA_HOME to a JDK 17}"
+: "${ANDROID_HOME:?set ANDROID_HOME to the Android SDK}"
+export PATH="$JAVA_HOME/bin:$PATH"   # apksigner runs java from PATH
+echo "Building assembleRelease at ${HEAD_SHA:0:7} ($BRANCH)..."
+( cd android && THREADKEEPER_KEYSTORE="$WORK/threadkeeper.jks" THREADKEEPER_KEYSTORE_PASSWORD="$KEY_PASSWORD" \
+    ./gradlew assembleRelease --no-daemon --console=plain -q )
+unset KEY_PASSWORD
+rm -f "$WORK/threadkeeper.jks"
+
+APK_BUILT="android/app/build/outputs/apk/release/app-release.apk"
+[ -f "$APK_BUILT" ] || die "no APK at $APK_BUILT"
+cp "$APK_BUILT" "$WORK/$APK_NAME"
+
+# ── verify the signing certificate ───────────────────────────────────
+BT="$(ls -d "$ANDROID_HOME"/build-tools/*/ | sort -V | tail -n1)"
+APKSIGNER="${BT}apksigner"
+[ -x "$APKSIGNER" ] || die "apksigner not found under $ANDROID_HOME/build-tools"
+CERTS="$("$APKSIGNER" verify --print-certs "$WORK/$APK_NAME")" || die "apksigner verify failed"
+GOT="$(printf '%s\n' "$CERTS" | sed -n 's/.*certificate SHA-256 digest: //p' | head -n1)"
+[ "$GOT" = "$CERT_SHA256" ] || die "APK is signed with the wrong key (SHA-256 ${GOT:-none}, want $CERT_SHA256)"
+echo "Signature OK (SHA-256 $GOT)."
+
+# ── version.json ─────────────────────────────────────────────────────
+GRADLE_FILE="android/app/build.gradle.kts"
+VERSION_CODE="$(sed -nE 's/^[[:space:]]*versionCode[[:space:]]*=[[:space:]]*([0-9]+).*/\1/p' "$GRADLE_FILE" | head -n1)"
+VERSION_NAME="$(sed -nE 's/^[[:space:]]*versionName[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' "$GRADLE_FILE" | head -n1)"
+[ -n "$VERSION_CODE" ] && [ -n "$VERSION_NAME" ] || die "cannot read versionCode/versionName from $GRADLE_FILE"
+printf '{"versionCode": %s, "versionName": "%s"}\n' "$VERSION_CODE" "$VERSION_NAME" > "$WORK/version.json"
+echo "version.json: $(cat "$WORK/version.json")"
+
+if [ "$DRY_RUN" = 1 ]; then
+  echo "Dry run: built and verified $VERSION_NAME ($VERSION_CODE); nothing published."
+  exit 0
+fi
+
+# ── publish through the GitHub REST API ──────────────────────────────
+# The token goes in a header file so it never appears on a command line.
+( umask 077; printf 'Authorization: Bearer %s\n' "$GH_TOKEN" > "$WORK/auth-header" )
+unset GH_TOKEN
+gh_api() {  # method url [extra curl args...]; prints the response, or GitHub's error on stderr
+  local method="$1" url="$2"; shift 2
+  rm -f "$WORK/response"
+  if curl --silent --show-error --fail-with-body --location -X "$method" \
+      -H @"$WORK/auth-header" -H "Accept: application/vnd.github+json" \
+      -H "X-GitHub-Api-Version: 2022-11-28" "$@" -o "$WORK/response" "$url"; then
+    cat "$WORK/response"
+  else
+    local rc=$?
+    echo "release.sh: GitHub API $method ${url#https://*/} failed:" >&2
+    cat "$WORK/response" >&2 2>/dev/null || true
+    return "$rc"
+  fi
+}
+json_field() {  # print a top-level field of the JSON on stdin
+  python3 -c 'import json,sys; print(json.load(sys.stdin)[sys.argv[1]])' "$1"
+}
+
+if RELEASE="$(gh_api GET "$API/releases/tags/$TAG" 2>/dev/null)"; then
+  echo "Found release $TAG."
+else
+  echo "Creating pre-release $TAG..."
+  BODY="$(python3 -c 'import json,sys; print(json.dumps({"tag_name": sys.argv[1], "target_commitish": sys.argv[2],
+    "name": "Threadkeeper Android (latest)", "prerelease": True,
+    "body": "Latest build of the Threadkeeper Android app. Install threadkeeper-android.apk on your phone."}))' "$TAG" "$HEAD_SHA")"
+  RELEASE="$(gh_api POST "$API/releases" -H "Content-Type: application/json" --data "$BODY")"
+fi
+RELEASE_ID="$(printf '%s' "$RELEASE" | json_field id)"
+UPLOAD_URL="$(printf '%s' "$RELEASE" | json_field upload_url)"
+UPLOAD_URL="${UPLOAD_URL%%\{*}"
+
+# Delete old copies of the two assets.
+gh_api GET "$API/releases/$RELEASE_ID/assets?per_page=100" \
+  | python3 -c 'import json,sys
+for a in json.load(sys.stdin):
+    if a["name"] in sys.argv[1:]: print(a["id"], a["name"])' "$APK_NAME" version.json \
+  | while read -r asset_id asset_name; do
+      echo "Deleting old $asset_name..."
+      gh_api DELETE "$API/releases/assets/$asset_id" >/dev/null
+    done
+
+upload() {  # file name content-type
+  echo "Uploading $2..."
+  gh_api POST "$UPLOAD_URL?name=$2" -H "Content-Type: $3" --data-binary @"$1" >/dev/null
+}
+upload "$WORK/$APK_NAME" "$APK_NAME" application/vnd.android.package-archive
+upload "$WORK/version.json" version.json application/json
+
+echo "Published $VERSION_NAME ($VERSION_CODE) to https://github.com/$REPO/releases/tag/$TAG"

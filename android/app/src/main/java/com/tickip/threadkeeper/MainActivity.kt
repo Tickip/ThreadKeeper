@@ -68,6 +68,8 @@ class MainActivity : Activity() {
     private lateinit var errorView: View
     private lateinit var errorDetail: TextView
     private lateinit var shareButton: ImageButton
+    private lateinit var updateBar: View
+    private lateinit var updateText: TextView
 
     private var loadedServer: String? = null
 
@@ -90,6 +92,10 @@ class MainActivity : Activity() {
         findViewById<Button>(R.id.retry).setOnClickListener { retry() }
         findViewById<Button>(R.id.change_server).setOnClickListener { openSettings() }
         shareButton.setOnClickListener { sharePage() }
+        updateBar = findViewById(R.id.update_bar)
+        updateText = findViewById(R.id.update_text)
+        findViewById<Button>(R.id.update_download).setOnClickListener { openExternally(Uri.parse(UpdateCheck.APK_URL)) }
+        findViewById<Button>(R.id.update_dismiss).setOnClickListener { dismissUpdate() }
 
         configureWebView()
         configureSwipe()
@@ -101,6 +107,9 @@ class MainActivity : Activity() {
             loadStart(server)
         }
         if (intent?.action == ACTION_SHARE) shareWhenLoaded = true
+
+        showUpdateBarIfNeeded()
+        checkForUpdate()
     }
 
     override fun onNewIntent(intent: Intent) {
@@ -210,6 +219,40 @@ class MainActivity : Activity() {
         } catch (_: ActivityNotFoundException) {
             Toast.makeText(this, R.string.share_no_app, Toast.LENGTH_SHORT).show()
         }
+    }
+
+    // ── newer version on GitHub ────────────────────────────────────────
+
+    /** Ask GitHub for version.json at most every 6 hours, on a background thread; failures are silent. */
+    private fun checkForUpdate() {
+        val now = System.currentTimeMillis()
+        if (!UpdateCheck.isDue(now, prefs.lastUpdateCheck)) return
+        prefs.lastUpdateCheck = now
+        Thread {
+            val remote = UpdateCheck.fetch() ?: return@Thread
+            runOnUiThread {
+                if (isFinishing || isDestroyed) return@runOnUiThread
+                prefs.availableVersionCode = remote.versionCode
+                prefs.availableVersionName = remote.versionName
+                showUpdateBarIfNeeded()
+            }
+        }.apply { isDaemon = true; name = "update-check" }.start()
+    }
+
+    private fun showUpdateBarIfNeeded() {
+        val code = prefs.availableVersionCode
+        val name = prefs.availableVersionName
+        if (name != null && UpdateCheck.shouldShow(code, BuildConfig.VERSION_CODE, prefs.dismissedVersionCode)) {
+            updateText.text = getString(R.string.update_available, name)
+            updateBar.visibility = View.VISIBLE
+        } else {
+            updateBar.visibility = View.GONE
+        }
+    }
+
+    private fun dismissUpdate() {
+        prefs.dismissedVersionCode = prefs.availableVersionCode
+        updateBar.visibility = View.GONE
     }
 
     // ── pull down to refresh ───────────────────────────────────────────

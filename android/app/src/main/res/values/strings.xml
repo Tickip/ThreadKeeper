@@ -22,4 +22,7 @@
     <string name="error_generic">Connection failed</string>
     <string name="retry">Retry</string>
     <string name="change_server">Change server</string>
+    <string name="update_available">New version %1$s available</string>
+    <string name="update_download">Download</string>
+    <string name="update_dismiss">Dismiss</string>
 </resources>
