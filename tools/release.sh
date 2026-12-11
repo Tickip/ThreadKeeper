@@ -67,8 +67,9 @@ chmod 700 "$WORK"
 unset KEY_B64
 
 # ── build ────────────────────────────────────────────────────────────
-: "${JAVA_HOME:?set JAVA_HOME to a JDK 17}"
-: "${ANDROID_HOME:?set ANDROID_HOME to the Android SDK}"
+: "${JAVA_HOME:=$HOME/jdk-17}"; [ -x "$JAVA_HOME/bin/java" ] || die "set JAVA_HOME to a JDK 17"
+: "${ANDROID_HOME:=$HOME/android-sdk}"; [ -d "$ANDROID_HOME" ] || die "set ANDROID_HOME to the Android SDK"
+export JAVA_HOME ANDROID_HOME
 export PATH="$JAVA_HOME/bin:$PATH"   # apksigner runs java from PATH
 echo "Building assembleRelease at ${HEAD_SHA:0:7} ($BRANCH)..."
 ( cd android && THREADKEEPER_KEYSTORE="$WORK/threadkeeper.jks" THREADKEEPER_KEYSTORE_PASSWORD="$KEY_PASSWORD" \
