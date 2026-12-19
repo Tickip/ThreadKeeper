@@ -16,7 +16,7 @@ The app opens the Threadkeeper website full screen and adds:
 - **pull down to refresh** when the page is scrolled to the top;
 - a small round **Share** button in the bottom-right corner that sends the
   page through Android's share sheet. The link uses the public address
-  (https://threadkeeper.com by default) with the same path, so the people
+  (https://threadkeeper.org by default) with the same path, so the people
   you send it to don't get a home-network address;
 - long-press shortcuts on the app icon: Share, Reload, Server settings and
   Updates (check for updates);
@@ -69,12 +69,12 @@ Long-press the Threadkeeper icon and choose **Server settings** (or tap
 **Change server** on the "Can't reach Threadkeeper" screen). There are two fields:
 
 - the top field, the **server address**: the website the app opens, for example
-  `http://192.0.2.10:8765` or `https://threadkeeper.com`.
+  `http://192.0.2.10:8765` or `https://threadkeeper.org`.
 - **Public share address**, below it: the address shared links point to
-  (default `https://threadkeeper.com`).
+  (default `https://threadkeeper.org`).
 
 Tap **Save and open**. Leaving the share address blank, or tapping **Use the
-default share address**, puts `https://threadkeeper.com` back.
+default share address**, puts `https://threadkeeper.org` back.
 
 ### Build
 

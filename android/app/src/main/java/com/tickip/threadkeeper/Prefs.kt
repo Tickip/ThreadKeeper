@@ -24,7 +24,8 @@ class Prefs(context: Context) {
 
     /** Where shared links point, so people you share with don't get a home-network address. */
     var shareBase: String
-        get() = sp.getString("share_base", null) ?: DEFAULT_SHARE_BASE
+        get() = sp.getString("share_base", null)
+            ?.takeUnless { it == OLD_DEFAULT_SHARE_BASE } ?: DEFAULT_SHARE_BASE
         set(value) = sp.edit().putString("share_base", value).apply()
 
     var lastUrl: String?
@@ -51,7 +52,9 @@ class Prefs(context: Context) {
         set(value) = sp.edit().putInt("update_dismissed", value).apply()
 
     companion object {
-        const val DEFAULT_SHARE_BASE = "https://threadkeeper.com/"
+        const val DEFAULT_SHARE_BASE = "https://threadkeeper.org/"
+        /** The default before 0.2.4; saving Settings stored it, so treat it as "not set". */
+        const val OLD_DEFAULT_SHARE_BASE = "https://threadkeeper" + ".com/"
 
         /** "192.0.2.10:8765" → "http://192.0.2.10:8765/"; returns null when it is not a usable URL. */
         fun normalize(input: String): String? {

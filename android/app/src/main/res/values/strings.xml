@@ -11,7 +11,7 @@
     <string name="reset">Use the default share address</string>
     <string name="version">Version %1$s</string>
     <string name="bad_server">Enter a server address like http://192.0.2.10:8765</string>
-    <string name="bad_share_base">Enter a share address like https://threadkeeper.com</string>
+    <string name="bad_share_base">Enter a share address like https://threadkeeper.org</string>
     <string name="shortcut_settings">Server settings</string>
     <string name="shortcut_reload">Reload</string>
     <string name="shortcut_share">Share</string>

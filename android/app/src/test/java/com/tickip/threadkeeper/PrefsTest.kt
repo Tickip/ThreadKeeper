@@ -8,8 +8,8 @@ class PrefsTest {
     @Test fun normalizeAddsSchemeAndSlash() {
         assertEquals("http://192.0.2.10:8765/", Prefs.normalize("192.0.2.10:8765"))
         assertEquals("http://192.0.2.10:8765/", Prefs.normalize("  http://192.0.2.10:8765  "))
-        assertEquals("https://threadkeeper.com/", Prefs.normalize("https://threadkeeper.com"))
-        assertEquals("https://threadkeeper.com/stories/1", Prefs.normalize("https://threadkeeper.com/stories/1"))
+        assertEquals("https://threadkeeper.org/", Prefs.normalize("https://threadkeeper.org"))
+        assertEquals("https://threadkeeper.org/stories/1", Prefs.normalize("https://threadkeeper.org/stories/1"))
         assertEquals("http://host:1/?a=b", Prefs.normalize("host:1?a=b"))
     }
 
@@ -27,7 +27,7 @@ class PrefsTest {
 
     @Test fun originFillsDefaultPortsAndLowercases() {
         assertEquals("http://192.0.2.10:8765", Prefs.origin("http://192.0.2.10:8765/stories/4?x=1"))
-        assertEquals("https://threadkeeper.com:443", Prefs.origin("HTTPS://ThreadKeeper.com/a"))
+        assertEquals("https://threadkeeper.org:443", Prefs.origin("HTTPS://ThreadKeeper.org/a"))
         assertEquals("http://example.com:80", Prefs.origin("http://example.com"))
         assertNull(Prefs.origin(null))
         assertNull(Prefs.origin("not a url"))
@@ -38,17 +38,17 @@ class PrefsTest {
 
     @Test fun shareRewritesOriginKeepingPathAndQuery() {
         assertEquals(
-            "https://threadkeeper.com/threads/42?view=all&x=%20y#dev-3",
-            Prefs.shareUrl("http://192.0.2.10:8765/threads/42?view=all&x=%20y#dev-3", server, "https://threadkeeper.com"),
+            "https://threadkeeper.org/threads/42?view=all&x=%20y#dev-3",
+            Prefs.shareUrl("http://192.0.2.10:8765/threads/42?view=all&x=%20y#dev-3", server, "https://threadkeeper.org"),
         )
-        assertEquals("https://threadkeeper.com/", Prefs.shareUrl("http://192.0.2.10:8765", server, Prefs.DEFAULT_SHARE_BASE))
-        assertEquals("https://threadkeeper.com/", Prefs.shareUrl("http://192.0.2.10:8765/", server, Prefs.DEFAULT_SHARE_BASE))
+        assertEquals("https://threadkeeper.org/", Prefs.shareUrl("http://192.0.2.10:8765", server, Prefs.DEFAULT_SHARE_BASE))
+        assertEquals("https://threadkeeper.org/", Prefs.shareUrl("http://192.0.2.10:8765/", server, Prefs.DEFAULT_SHARE_BASE))
     }
 
     @Test fun shareUsesBaseOriginOnly() {
         assertEquals("https://example.org:8443/a?b=1", Prefs.shareUrl("http://192.0.2.10:8765/a?b=1", server, "example.org:8443/ignored/path".let { "https://$it" }))
-        assertEquals("https://threadkeeper.com/a", Prefs.shareUrl("http://192.0.2.10:8765/a", server, "https://threadkeeper.com:443"))
-        assertEquals("http://threadkeeper.com/a", Prefs.shareUrl("http://192.0.2.10:8765/a", server, "threadkeeper.com"))
+        assertEquals("https://threadkeeper.org/a", Prefs.shareUrl("http://192.0.2.10:8765/a", server, "https://threadkeeper.org:443"))
+        assertEquals("http://threadkeeper.org/a", Prefs.shareUrl("http://192.0.2.10:8765/a", server, "threadkeeper.org"))
     }
 
     @Test fun shareLeavesOtherLinksAlone() {
