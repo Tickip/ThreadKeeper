@@ -10,6 +10,9 @@
 #   keystore-password.txt  its password (store and key)
 #   github-token.txt       a token that can write releases on Tickip/ThreadKeeper
 # The token, password and key are never printed.
+#
+# If after-publish.sh exists in that folder, it runs after a successful publish
+# with the version name and code. If it fails, that is only a warning.
 set -euo pipefail
 
 REPO="Tickip/ThreadKeeper"
@@ -23,7 +26,7 @@ DRY_RUN=0
 case "${1:-}" in
   "") ;;
   --dry-run) DRY_RUN=1 ;;
-  -h|--help) sed -n '2,13p' "$0"; exit 0 ;;
+  -h|--help) sed -n '2,15p' "$0"; exit 0 ;;
   *) echo "release.sh: unknown argument: $1 (use --dry-run)" >&2; exit 2 ;;
 esac
 
@@ -159,3 +162,10 @@ upload "$WORK/$APK_NAME" "$APK_NAME" application/vnd.android.package-archive
 upload "$WORK/version.json" version.json application/json
 
 echo "Published $VERSION_NAME ($VERSION_CODE) to https://github.com/$REPO/releases/tag/$TAG"
+
+# ── optional local step after publishing ─────────────────────────────
+AFTER_PUBLISH="$CONFIG_DIR/after-publish.sh"
+if [ -f "$AFTER_PUBLISH" ]; then
+  bash "$AFTER_PUBLISH" "$VERSION_NAME" "$VERSION_CODE" </dev/null \
+    || echo "release.sh: warning: after-publish.sh failed; the release itself is published" >&2
+fi
