@@ -9,13 +9,14 @@ import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Bundle
 import android.os.Message
-import android.provider.Settings
+import android.text.format.DateUtils
 import android.view.MotionEvent
 import android.view.View
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
 import android.webkit.WebResourceRequest
+import android.webkit.WebResourceResponse
 import android.webkit.WebSettings
 import android.webkit.WebView
 import android.webkit.WebViewClient
@@ -26,13 +27,16 @@ import android.widget.TextView
 import android.widget.Toast
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import java.io.File
+import java.net.HttpURLConnection
+import java.net.URL
 
 /**
  * A full-screen WebView around the Threadkeeper website.
  *
  * What it adds over a browser tab: one icon that reopens the last page,
  * the back button, pull down to refresh, and a Share button that sends the
- * public address of the page instead of the home-network one.
+ * public address of the page instead of the home-network one. When the server
+ * can't be reached it shows the copy the WebView kept of a page opened before.
  */
 class MainActivity : Activity() {
 
@@ -40,11 +44,31 @@ class MainActivity : Activity() {
         const val ACTION_SERVER_CHANGED = "com.tickip.threadkeeper.SERVER_CHANGED"
         const val ACTION_RELOAD = "com.tickip.threadkeeper.RELOAD"
         const val ACTION_SHARE = "com.tickip.threadkeeper.SHARE"
+        const val ACTION_THREADS = "com.tickip.threadkeeper.THREADS"
+        const val ACTION_SEARCH = "com.tickip.threadkeeper.SEARCH"
         const val ACTION_CHECK_UPDATE = "com.tickip.threadkeeper.CHECK_UPDATE"
         const val ACTION_INSTALL_UPDATE = "com.tickip.threadkeeper.INSTALL_UPDATE"
 
         /** How long "You're up to date" and "Couldn't check" stay on the bar. */
         private const val MESSAGE_MS = 4000L
+
+        /**
+         * How long to wait for the server before showing a saved copy. Away from home a
+         * home-network address never answers, and Android itself waits minutes.
+         */
+        private const val SLOW_LOAD_MS = 8000L
+
+        /** The same wait when there is no saved copy to show, only the error screen. */
+        private const val NO_COPY_LOAD_MS = 20_000L
+        private const val PROBE_TIMEOUT_MS = 5000
+        private const val STATE_OFFLINE = "offline"
+
+        /** The site page an icon shortcut opens, or null when [action] is not one of those. */
+        private fun shortcutPath(action: String?): String? = when (action) {
+            ACTION_THREADS -> "/threads.html"
+            ACTION_SEARCH -> "/search.html"
+            else -> null
+        }
 
         /**
          * True when the page itself, or the scrolling element under the finger,
@@ -74,6 +98,9 @@ class MainActivity : Activity() {
     private lateinit var progress: ProgressBar
     private lateinit var errorView: View
     private lateinit var errorDetail: TextView
+    private lateinit var openSavedHome: Button
+    private lateinit var savedBar: View
+    private lateinit var savedText: TextView
     private lateinit var shareButton: ImageButton
     private lateinit var updateBar: View
     private lateinit var updateText: TextView
@@ -91,11 +118,24 @@ class MainActivity : Activity() {
     /** A "Check for updates" from the shortcut is showing "Checking…" on the bar. */
     private var manualCheckRunning = false
 
-    /** Sent to Android's "Install unknown apps" screen; carry on when the user comes back. */
-    private var waitingForInstallPermission = false
+    /** Showing saved copies: the WebView reads only its cache until the server answers again. */
+    private var offline = false
 
-    /** A downloaded, checked APK held back until install permission is given. */
-    private var readyApk: File? = null
+    /** The page being loaded, the address that arrived for it, and the page that failed. */
+    private var pendingUrl: String? = null
+    private var arrivedUrl: String? = null
+    private var failedUrl: String? = null
+    private var loading = false
+
+    /** This load came from the page history, so it may be an old copy: don't note it as saved now. */
+    private var fromHistory = false
+
+    /** The screen was rebuilt from a kept state: check once that the server is there. */
+    private var checkServer = false
+    private var probing = false
+
+    private val slowLoad = Runnable { pendingUrl?.let { serverTooSlow(it) } }
+    private val unveil = Runnable { web.alpha = 1f }
 
     private val hideMessage = Runnable { showUpdateBarIfNeeded() }
 
@@ -125,7 +165,12 @@ class MainActivity : Activity() {
         progress = findViewById(R.id.progress)
         errorView = findViewById(R.id.error)
         errorDetail = findViewById(R.id.error_detail)
+        openSavedHome = findViewById(R.id.open_saved)
+        savedBar = findViewById(R.id.saved_bar)
+        savedText = findViewById(R.id.saved_text)
         shareButton = findViewById(R.id.share)
+        openSavedHome.setOnClickListener { prefs.serverUrl?.let { openSaved(it) } }
+        findViewById<Button>(R.id.saved_retry).setOnClickListener { retry() }
         findViewById<Button>(R.id.retry).setOnClickListener { retry() }
         findViewById<Button>(R.id.change_server).setOnClickListener { openSettings() }
         shareButton.setOnClickListener { sharePage() }
@@ -145,13 +190,16 @@ class MainActivity : Activity() {
         // prefers-color-scheme. savedInstanceState != null means such a rebuild, not a fresh launch.
         val rebuilt = savedInstanceState != null
         val server = prefs.serverUrl
+        if (savedInstanceState?.getBoolean(STATE_OFFLINE) == true) setOffline(true)
         if (server == null) {
             // First launch: no server yet. The settings screen asks for one; onResume loads it.
             if (!rebuilt) openSettings()
         } else if (rebuilt && web.restoreState(savedInstanceState!!) != null) {
             loadedServer = server
+            beginLoad(web.url, history = true)
+            checkServer = true
         } else {
-            loadStart(server)
+            loadStart(server, page = if (rebuilt) null else shortcutPath(intent?.action))
         }
         if (!rebuilt && intent?.action == ACTION_SHARE) shareWhenLoaded = true
 
@@ -173,6 +221,8 @@ class MainActivity : Activity() {
             ACTION_RELOAD -> retry()
             ACTION_SERVER_CHANGED -> prefs.serverUrl?.let { loadStart(it, ignoreLast = true) }
             ACTION_SHARE -> sharePage()
+            ACTION_THREADS, ACTION_SEARCH ->
+                prefs.serverUrl?.let { loadStart(it, page = shortcutPath(intent.action)) } ?: openSettings()
             ACTION_CHECK_UPDATE -> checkForUpdate(manual = true)
             ACTION_INSTALL_UPDATE -> startUpdate()
         }
@@ -181,9 +231,11 @@ class MainActivity : Activity() {
     override fun onResume() {
         super.onResume()
         web.onResume()
-        resumeUpdate()
+        if (!isBarBusy()) showUpdateBarIfNeeded()
+        checkForUpdate(manual = false)
         val server = prefs.serverUrl ?: return
         if (Prefs.origin(server) != Prefs.origin(loadedServer)) loadStart(server, ignoreLast = true)
+        else if (offline || checkServer) probeServer()
     }
 
     override fun onPause() {
@@ -195,39 +247,186 @@ class MainActivity : Activity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         web.saveState(outState)
+        outState.putBoolean(STATE_OFFLINE, offline)
     }
 
     override fun onDestroy() {
         if (UpdateInstall.listener === installListener) UpdateInstall.listener = null
         updateBar.removeCallbacks(hideMessage)
+        web.removeCallbacks(slowLoad)
+        web.removeCallbacks(unveil)
         web.destroy()
         super.onDestroy()
     }
 
     @Deprecated("Activity back handling; targetSdk 34 still delivers it")
     override fun onBackPressed() {
-        when {
-            errorView.visibility == View.VISIBLE && web.canGoBack() -> { hideError(); web.goBack() }
-            web.canGoBack() -> web.goBack()
-            // At the first page: put the app in the background instead of closing it.
-            else -> moveTaskToBack(true)
+        // The wanted page never came, so the one before it is still there under the error screen.
+        if (errorView.visibility == View.VISIBLE && !web.url.isNullOrEmpty() && web.url != failedUrl) {
+            failedUrl = null
+            hideError()
+            return
         }
+        val steps = stepsBack()
+        if (steps == 0) {
+            // At the first page: put the app in the background instead of closing it.
+            moveTaskToBack(true)
+            return
+        }
+        hideError()
+        val history = web.copyBackForwardList()
+        beginLoad(history.getItemAtIndex(history.currentIndex - steps)?.url, history = true)
+        web.goBackOrForward(-steps)
+    }
+
+    /** How far Back goes; on saved copies it steps over pages that have none. 0 = nowhere. */
+    private fun stepsBack(): Int {
+        if (!web.canGoBack()) return 0
+        if (!offline) return 1
+        val history = web.copyBackForwardList()
+        val saved = prefs.savedPages
+        for (i in history.currentIndex - 1 downTo 0) {
+            val url = history.getItemAtIndex(i)?.url ?: continue
+            if (url != web.url && SavedPages.has(saved, url)) return history.currentIndex - i
+        }
+        return 0
     }
 
     // ── loading ────────────────────────────────────────────────────────
 
-    private fun loadStart(server: String, ignoreLast: Boolean = false) {
+    /** Open the site: [page] when given (a shortcut), else the last page, else the front page. */
+    private fun loadStart(server: String, ignoreLast: Boolean = false, page: String? = null) {
         loadedServer = server
         hideError()
+        setOffline(false)
         val last = prefs.lastUrl
-        val target = if (!ignoreLast && last != null && Prefs.origin(last) == Prefs.origin(server)) last else server
+        val target = page?.let { Prefs.page(server, it) }
+            ?: if (!ignoreLast && last != null && Prefs.origin(last) == Prefs.origin(server)) last else server
+        beginLoad(target)
         web.loadUrl(target)
     }
 
+    /** Load the page on screen, or the one that failed, from the server. */
     private fun retry() {
         hideError()
-        val current = web.url
-        if (current.isNullOrEmpty() || current == "about:blank") prefs.serverUrl?.let { loadStart(it) } else web.reload()
+        setOffline(false)
+        val shown = web.url
+        val target = failedUrl ?: shown
+        if (target.isNullOrEmpty() || target == "about:blank") {
+            prefs.serverUrl?.let { loadStart(it) }
+        } else {
+            beginLoad(target)
+            if (target == shown) web.reload() else web.loadUrl(target)
+        }
+    }
+
+    // ── saved copies, when the server can't be reached ─────────────────
+
+    /** Call before every page load: gives the server a limited time to answer. */
+    private fun beginLoad(url: String?, history: Boolean = false) {
+        web.removeCallbacks(slowLoad)
+        pendingUrl = url
+        arrivedUrl = null
+        failedUrl = null
+        fromHistory = history
+        loading = true
+        if (!offline && url != null) {
+            val saved = SavedPages.find(prefs.savedPages, url) != null
+            web.postDelayed(slowLoad, if (saved) SLOW_LOAD_MS else NO_COPY_LOAD_MS)
+        }
+    }
+
+    private fun serverTooSlow(url: String) {
+        if (openSaved(url)) return
+        web.stopLoading()
+        progress.visibility = View.GONE
+        shareWhenLoaded = false
+        failedUrl = url
+        showError(getString(R.string.no_answer))
+    }
+
+    private fun setOffline(on: Boolean) {
+        offline = on
+        web.settings.cacheMode = if (on) WebSettings.LOAD_CACHE_ONLY else WebSettings.LOAD_DEFAULT
+        if (!on) savedBar.visibility = View.GONE
+    }
+
+    /** Show the saved copy of [url]; false when there is none. */
+    private fun openSaved(url: String): Boolean {
+        val hit = SavedPages.find(prefs.savedPages, url) ?: return false
+        hideError()
+        setOffline(true)
+        swipe.isRefreshing = false
+        progress.visibility = View.GONE
+        showSavedBar(hit.time)
+        web.stopLoading()
+        beginLoad(hit.url)
+        web.loadUrl(hit.url)
+        return true
+    }
+
+    private fun showSavedBar(time: Long) {
+        val day = if (DateUtils.isToday(time)) 0 else DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_ALL
+        val at = DateUtils.formatDateTime(this, time, DateUtils.FORMAT_SHOW_TIME or day)
+        savedText.text = getString(R.string.saved_copy, at)
+        savedBar.visibility = View.VISIBLE
+    }
+
+    /**
+     * Ask the server quietly. On saved copies, load the page again once it answers.
+     * After a rebuild the page may be an old copy: if there is no answer, say so.
+     */
+    private fun probeServer() {
+        val server = prefs.serverUrl ?: return
+        if (probing) return
+        probing = true
+        Thread {
+            val answers = try {
+                val conn = URL(server).openConnection() as HttpURLConnection
+                conn.connectTimeout = PROBE_TIMEOUT_MS
+                conn.readTimeout = PROBE_TIMEOUT_MS
+                try { conn.responseCode in 200..399 } finally { conn.disconnect() }
+            } catch (_: Exception) {
+                false
+            }
+            runOnUiThread {
+                probing = false
+                if (isFinishing || isDestroyed || server != prefs.serverUrl) return@runOnUiThread
+                val rebuilt = checkServer
+                checkServer = false
+                if (answers && offline) retry()
+                else if (!answers && rebuilt && !offline && errorView.visibility != View.VISIBLE) {
+                    web.url?.let { openSaved(it) }
+                }
+            }
+        }.apply { isDaemon = true; name = "server-probe" }.start()
+    }
+
+    /** The page [url] did not load: show its saved copy, or say what went wrong. */
+    private fun loadFailed(url: String, detail: String) {
+        web.removeCallbacks(slowLoad)
+        progress.visibility = View.GONE
+        failedUrl = url
+        val hit = if (isInternal(url)) SavedPages.find(prefs.savedPages, url) else null
+        when {
+            // On saved copies already, and this very page is not in the cache (any more).
+            offline && (hit == null || SavedPages.key(hit.url) == SavedPages.key(url)) -> {
+                shareWhenLoaded = false
+                showError(getString(R.string.not_saved))
+                probeServer()
+            }
+            hit != null -> {
+                // Keep the WebView's own error page out of sight while the copy loads.
+                web.alpha = 0f
+                web.removeCallbacks(unveil)
+                web.postDelayed(unveil, 600)
+                web.post { openSaved(url) }
+            }
+            else -> {
+                shareWhenLoaded = false
+                showError(detail)
+            }
+        }
     }
 
     private fun openSettings() {
@@ -248,6 +447,11 @@ class MainActivity : Activity() {
     private fun showError(detail: String) {
         errorDetail.text = "${prefs.serverUrl}\n$detail"
         errorView.visibility = View.VISIBLE
+        savedBar.visibility = View.GONE
+        val home = prefs.serverUrl
+        val homeSaved = home != null && SavedPages.find(prefs.savedPages, home) != null &&
+            SavedPages.key(home) != failedUrl?.let { SavedPages.key(it) }
+        openSavedHome.visibility = if (homeSaved) View.VISIBLE else View.GONE
         shareButton.visibility = View.GONE
         swipe.isRefreshing = false
     }
@@ -282,21 +486,6 @@ class MainActivity : Activity() {
     }
 
     // ── newer version on GitHub ────────────────────────────────────────
-
-    /** Back in the app: carry on after the install-permission screen, refresh the bar, check (gated). */
-    private fun resumeUpdate() {
-        if (waitingForInstallPermission) {
-            waitingForInstallPermission = false
-            val apk = readyApk
-            readyApk = null
-            if (packageManager.canRequestPackageInstalls()) {
-                if (apk != null && apk.exists()) install(apk) else startUpdate()
-                return
-            }
-        }
-        if (!isBarBusy()) showUpdateBarIfNeeded()
-        checkForUpdate(manual = false)
-    }
 
     private fun isBarBusy() = manualCheckRunning || UpdateInstall.isRunning
 
@@ -363,38 +552,19 @@ class MainActivity : Activity() {
         updateBar.visibility = View.GONE
     }
 
-    /** "Update": download, check and install; asks for install permission first if needed. */
+    /** "Update": download, check, then open Android's installer. */
     private fun startUpdate() {
         if (UpdateInstall.isRunning) return
-        if (!packageManager.canRequestPackageInstalls()) {
-            askInstallPermission()
-            return
-        }
         showBar(getString(R.string.update_downloading), action = R.string.update_cancel, dismiss = false)
         UpdateInstall.start(this)
     }
 
+    /** Android's installer asks for permission to install from this app itself, if it needs to. */
     private fun install(apk: File) {
-        if (!packageManager.canRequestPackageInstalls()) {
-            readyApk = apk
-            askInstallPermission()
-            return
-        }
         try {
             startActivity(UpdateInstall.installIntent(this, apk))
             showUpdateBarIfNeeded()
         } catch (_: Exception) {
-            showBar(getString(R.string.update_no_installer), action = R.string.update_download)
-        }
-    }
-
-    /** Android asks once per app: "Install unknown apps" for Threadkeeper. */
-    private fun askInstallPermission() {
-        Toast.makeText(this, R.string.update_allow_installs, Toast.LENGTH_LONG).show()
-        try {
-            startActivity(Intent(Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES, Uri.parse("package:$packageName")))
-            waitingForInstallPermission = true
-        } catch (_: ActivityNotFoundException) {
             showBar(getString(R.string.update_no_installer), action = R.string.update_download)
         }
     }
@@ -418,14 +588,7 @@ class MainActivity : Activity() {
             false
         }
         swipe.setOnRefreshListener {
-            hideError()
-            val current = web.url
-            val server = prefs.serverUrl
-            when {
-                !current.isNullOrEmpty() && current != "about:blank" -> web.reload()
-                server != null -> loadStart(server)
-                else -> { swipe.isRefreshing = false; openSettings() }
-            }
+            if (prefs.serverUrl != null) retry() else { swipe.isRefreshing = false; openSettings() }
         }
     }
 
@@ -456,7 +619,10 @@ class MainActivity : Activity() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
                 val uri = request.url
                 return when {
-                    isInternal(uri.toString()) -> false
+                    isInternal(uri.toString()) -> {
+                        if (request.isForMainFrame) beginLoad(uri.toString())
+                        false
+                    }
                     uri.scheme == "http" || uri.scheme == "https" -> { openExternally(uri); true }
                     uri.scheme == "about" || uri.scheme == "data" || uri.scheme == "blob" -> false
                     else -> { openExternally(uri); true }
@@ -471,7 +637,18 @@ class MainActivity : Activity() {
             override fun onPageFinished(view: WebView, url: String?) {
                 progress.visibility = View.GONE
                 swipe.isRefreshing = false
-                rememberUrl(url)
+                // Also called for loads that failed or were cut off by a newer one; those don't count.
+                if (url == null || url != arrivedUrl || url == failedUrl) return
+                loading = false
+                rememberUrl(view.url)
+                if (isInternal(url)) {
+                    val pages = prefs.savedPages
+                    if (offline) {
+                        SavedPages.find(pages, url)?.let { showSavedBar(it.time) }
+                    } else if (!fromHistory) {
+                        prefs.savedPages = SavedPages.record(pages, url, System.currentTimeMillis())
+                    }
+                }
                 if (shareWhenLoaded && errorView.visibility != View.VISIBLE) {
                     shareWhenLoaded = false
                     sharePage()
@@ -479,16 +656,22 @@ class MainActivity : Activity() {
             }
 
             override fun doUpdateVisitedHistory(view: WebView, url: String?, isReload: Boolean) {
+                // The server answered (or the page only changed its address): no need for the saved copy.
+                web.removeCallbacks(slowLoad)
+                if (arrivedUrl == null) arrivedUrl = url
                 // Pages that change address without a full load; remember those too.
-                rememberUrl(url)
+                if ((!loading || fromHistory) && url != failedUrl) rememberUrl(url)
             }
 
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
                 if (request.isForMainFrame) {
-                    progress.visibility = View.GONE
-                    shareWhenLoaded = false
-                    showError(error.description?.toString() ?: getString(R.string.error_generic))
+                    loadFailed(request.url.toString(), error.description?.toString() ?: getString(R.string.error_generic))
                 }
+            }
+
+            override fun onReceivedHttpError(view: WebView, request: WebResourceRequest, response: WebResourceResponse) {
+                // The site's own "not found" or "busy" page: show it, but don't count it as saved.
+                if (request.isForMainFrame) failedUrl = request.url.toString()
             }
         }
 
@@ -504,7 +687,7 @@ class MainActivity : Activity() {
                 probe.webViewClient = object : WebViewClient() {
                     override fun shouldOverrideUrlLoading(v: WebView, request: WebResourceRequest): Boolean {
                         val url = request.url
-                        if (isInternal(url.toString())) web.loadUrl(url.toString()) else openExternally(url)
+                        if (isInternal(url.toString())) { beginLoad(url.toString()); web.loadUrl(url.toString()) } else openExternally(url)
                         v.destroy()
                         return true
                     }

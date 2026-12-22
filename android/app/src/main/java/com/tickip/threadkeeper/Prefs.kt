@@ -32,6 +32,11 @@ class Prefs(context: Context) {
         get() = sp.getString("last_url", null)
         set(value) = sp.edit().putString("last_url", value).apply()
 
+    /** Pages with a saved copy on this phone; see [SavedPages]. */
+    var savedPages: String?
+        get() = sp.getString("saved_pages", null)
+        set(value) = sp.edit().putString("saved_pages", value).apply()
+
     /** When the app last asked GitHub for a newer version (ms since epoch; 0 = never). */
     var lastUpdateCheck: Long
         get() = sp.getLong("update_checked_at", 0L)
@@ -85,6 +90,10 @@ class Prefs(context: Context) {
             val port = if (uri.port == -1 || uri.port == defaultPort) "" else ":${uri.port}"
             return "$scheme://${uri.host.lowercase()}$port/"
         }
+
+        /** A page of the site by its [path], such as "/threads.html". */
+        fun page(server: String, path: String): String? =
+            if (origin(server) == null) null else parse(server)?.resolve(path)?.toString()
 
         /** scheme://host:port, used to decide what stays inside the app. */
         fun origin(url: String?): String? {

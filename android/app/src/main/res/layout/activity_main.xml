@@ -49,6 +49,38 @@
             android:src="@drawable/ic_share"
             android:tooltipText="@string/share" />
 
+        <!-- "Saved copy from …": shown while the server can't be reached. -->
+        <LinearLayout
+            android:id="@+id/saved_bar"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@color/surface"
+            android:clickable="true"
+            android:elevation="6dp"
+            android:focusable="true"
+            android:gravity="center_vertical"
+            android:minHeight="48dp"
+            android:orientation="horizontal"
+            android:paddingStart="16dp"
+            android:paddingEnd="4dp"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/saved_text"
+                android:layout_width="0dp"
+                android:layout_height="wrap_content"
+                android:layout_weight="1"
+                android:textColor="@color/text"
+                android:textSize="14sp" />
+
+            <Button
+                android:id="@+id/saved_retry"
+                style="@android:style/Widget.Material.Button.Borderless.Colored"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:text="@string/saved_retry" />
+        </LinearLayout>
+
         <!-- "New version x.y.z available": shown when GitHub has a newer build. -->
         <LinearLayout
             android:id="@+id/update_bar"
@@ -130,6 +162,13 @@
             android:layout_height="wrap_content"
             android:layout_marginTop="24dp"
             android:text="@string/retry" />
+
+        <Button
+            android:id="@+id/open_saved"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:text="@string/open_saved"
+            android:visibility="gone" />
 
         <Button
             android:id="@+id/change_server"

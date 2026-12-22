@@ -14,6 +14,8 @@
     <string name="bad_share_base">Enter a share address like https://threadkeeper.org</string>
     <string name="shortcut_settings">Server settings</string>
     <string name="shortcut_reload">Reload</string>
+    <string name="shortcut_threads">Threads</string>
+    <string name="shortcut_search">Search</string>
     <string name="shortcut_share">Share</string>
     <string name="share">Share this page</string>
     <string name="share_with">Share page</string>
@@ -23,6 +25,11 @@
     <string name="error_title">Can\'t reach Threadkeeper</string>
     <string name="error_generic">Connection failed</string>
     <string name="retry">Retry</string>
+    <string name="saved_copy">Can\'t reach Threadkeeper. Saved copy from %1$s</string>
+    <string name="saved_retry">Try again</string>
+    <string name="not_saved">This page isn\'t saved on your phone</string>
+    <string name="no_answer">The server didn\'t answer</string>
+    <string name="open_saved">Open the saved front page</string>
     <string name="change_server">Change server</string>
     <string name="update_available">New version %1$s available</string>
     <string name="update_download">Update</string>
@@ -36,7 +43,6 @@
     <string name="update_failed_unreadable">The download isn\'t a readable app, so it was deleted</string>
     <string name="update_failed_signer">The download isn\'t signed like this app, so it was deleted</string>
     <string name="update_failed_not_newer">The download isn\'t newer than this version, so it was deleted</string>
-    <string name="update_allow_installs">Allow Threadkeeper to install apps, then come back to update</string>
     <string name="update_no_installer">Android\'s installer couldn\'t be opened</string>
     <string name="check_updates">Check for updates</string>
     <string name="shortcut_check_updates">Updates</string>

@@ -18,8 +18,11 @@ The app opens the Threadkeeper website full screen and adds:
   page through Android's share sheet. The link uses the public address
   (https://threadkeeper.org by default) with the same path, so the people
   you send it to don't get a home-network address;
-- long-press shortcuts on the app icon: Share, Reload, Server settings and
-  Updates (check for updates);
+- **saved copies**: when the server can't be reached (or doesn't answer within
+  8 seconds), a page you opened before is shown from the phone's own cache, with
+  a bar saying when it was saved and **Try again**. Android may clear old copies;
+- long-press shortcuts on the app icon: Threads, Search, Share, Server settings,
+  Updates (check for updates) and Reload. Many phones show only the first four;
 - links to other sites opening in your normal browser;
 - the phone's dark or light mode, followed at once, by the app's own screens
   and by the website (which has its own dark colours);
@@ -52,8 +55,8 @@ says "New version x.y.z available" (the Share button sits just above it):
   **Cancel** stops it), checks that it is Threadkeeper, newer than the
   installed version, and signed with the same key, then opens Android's
   install screen; tap **Install** there. If the check fails, the file is
-  deleted and the bar says why. The first time, Android asks you to allow
-  Threadkeeper to install apps: allow it and go back; the update carries on.
+  deleted and the bar says why. Android may ask you to allow Threadkeeper to
+  install apps.
 - **×** hides the bar until a still newer version is posted.
 
 To check by hand, tap **Check for updates** in Server settings, or

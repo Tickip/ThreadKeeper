@@ -1,5 +1,26 @@
 <?xml version="1.0" encoding="utf-8"?>
 <shortcuts xmlns:android="http://schemas.android.com/apk/res/android">
+    <!-- Most launchers show only the first four or five. -->
+    <shortcut
+        android:shortcutId="threads"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_threads"
+        android:shortcutShortLabel="@string/shortcut_threads">
+        <intent
+            android:action="com.tickip.threadkeeper.THREADS"
+            android:targetPackage="com.tickip.threadkeeper"
+            android:targetClass="com.tickip.threadkeeper.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="search"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_search"
+        android:shortcutShortLabel="@string/shortcut_search">
+        <intent
+            android:action="com.tickip.threadkeeper.SEARCH"
+            android:targetPackage="com.tickip.threadkeeper"
+            android:targetClass="com.tickip.threadkeeper.MainActivity" />
+    </shortcut>
     <shortcut
         android:shortcutId="share"
         android:enabled="true"
@@ -7,16 +28,6 @@
         android:shortcutShortLabel="@string/shortcut_share">
         <intent
             android:action="com.tickip.threadkeeper.SHARE"
-            android:targetPackage="com.tickip.threadkeeper"
-            android:targetClass="com.tickip.threadkeeper.MainActivity" />
-    </shortcut>
-    <shortcut
-        android:shortcutId="reload"
-        android:enabled="true"
-        android:icon="@drawable/ic_shortcut_reload"
-        android:shortcutShortLabel="@string/shortcut_reload">
-        <intent
-            android:action="com.tickip.threadkeeper.RELOAD"
             android:targetPackage="com.tickip.threadkeeper"
             android:targetClass="com.tickip.threadkeeper.MainActivity" />
     </shortcut>
@@ -38,6 +49,16 @@
         android:shortcutLongLabel="@string/check_updates">
         <intent
             android:action="com.tickip.threadkeeper.CHECK_UPDATE"
+            android:targetPackage="com.tickip.threadkeeper"
+            android:targetClass="com.tickip.threadkeeper.MainActivity" />
+    </shortcut>
+    <shortcut
+        android:shortcutId="reload"
+        android:enabled="true"
+        android:icon="@drawable/ic_shortcut_reload"
+        android:shortcutShortLabel="@string/shortcut_reload">
+        <intent
+            android:action="com.tickip.threadkeeper.RELOAD"
             android:targetPackage="com.tickip.threadkeeper"
             android:targetClass="com.tickip.threadkeeper.MainActivity" />
     </shortcut>
