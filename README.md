@@ -14,7 +14,8 @@ The app opens the Threadkeeper website full screen and adds:
 - the last page you were reading, reopened when you come back;
 - the back button going back a page (at the first page it puts the app in the background);
 - **pull down to refresh** when the page is scrolled to the top;
-- a small round **Share** button in the bottom-right corner that sends the
+- a small round **Share** button in the bottom-right corner (above the
+  site's own "Next" bar when a page has one) that sends the
   page through Android's share sheet. The link uses the public address
   (https://threadkeeper.org by default) with the same path, so the people
   you send it to don't get a home-network address;

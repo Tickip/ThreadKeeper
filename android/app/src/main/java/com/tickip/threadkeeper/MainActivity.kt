@@ -12,6 +12,7 @@ import android.os.Message
 import android.text.format.DateUtils
 import android.view.MotionEvent
 import android.view.View
+import android.view.ViewGroup
 import android.webkit.CookieManager
 import android.webkit.WebChromeClient
 import android.webkit.WebResourceError
@@ -90,6 +91,27 @@ class MainActivity : Activity() {
               return false;
             })()
         """.trimIndent()
+
+        /** When to look for a bar at the page's bottom: the site adds it a little after the page has loaded. */
+        private val BOTTOM_BAR_CHECKS_MS = longArrayOf(0, 400, 1200, 3000, 6000)
+
+        /**
+         * Height in dp of a bar the page keeps at the bottom of the screen (the site's
+         * "Next thread"), under the corner where the Share button sits; 0 = none.
+         */
+        private val BOTTOM_BAR_JS = """
+            (function () {
+              var h = window.innerHeight, top = h;
+              var el = document.elementFromPoint(window.innerWidth - 38, h - 3);
+              while (el && el !== document.body && el !== document.documentElement) {
+                var p = getComputedStyle(el).position, r = el.getBoundingClientRect();
+                if ((p === 'fixed' || p === 'sticky') && Math.abs(r.bottom - h) < 2) top = Math.min(top, r.top);
+                el = el.parentElement;
+              }
+              var bar = h - top;
+              return bar < h / 2 ? Math.ceil(bar) : 0;
+            })()
+        """.trimIndent()
     }
 
     private lateinit var prefs: Prefs
@@ -137,6 +159,10 @@ class MainActivity : Activity() {
     private val slowLoad = Runnable { pendingUrl?.let { serverTooSlow(it) } }
     private val unveil = Runnable { web.alpha = 1f }
 
+    /** Height in px of the page's own bottom bar; the Share button stays above it. */
+    private var pageBarHeight = 0
+    private val findPageBar = Runnable { measurePageBar() }
+
     private val hideMessage = Runnable { showUpdateBarIfNeeded() }
 
     private val installListener = object : UpdateInstall.Listener {
@@ -175,6 +201,8 @@ class MainActivity : Activity() {
         findViewById<Button>(R.id.change_server).setOnClickListener { openSettings() }
         shareButton.setOnClickListener { sharePage() }
         updateBar = findViewById(R.id.update_bar)
+        // The app's own bars lift the button too, so look again whenever they come or go.
+        shareButton.viewTreeObserver.addOnGlobalLayoutListener { placeShareButton() }
         updateText = findViewById(R.id.update_text)
         updateAction = findViewById(R.id.update_download)
         updateDismiss = findViewById(R.id.update_dismiss)
@@ -255,6 +283,7 @@ class MainActivity : Activity() {
         updateBar.removeCallbacks(hideMessage)
         web.removeCallbacks(slowLoad)
         web.removeCallbacks(unveil)
+        web.removeCallbacks(findPageBar)
         web.destroy()
         super.onDestroy()
     }
@@ -461,6 +490,25 @@ class MainActivity : Activity() {
         shareButton.visibility = View.VISIBLE
     }
 
+    // ── the Share button's place ───────────────────────────────────────
+
+    /** Ask the page how tall its bottom bar is, and keep the Share button above it. */
+    private fun measurePageBar() {
+        web.evaluateJavascript(BOTTOM_BAR_JS) { result ->
+            pageBarHeight = ((result?.toFloatOrNull() ?: 0f) * resources.displayMetrics.density).toInt()
+            placeShareButton()
+        }
+    }
+
+    private fun placeShareButton() {
+        val ownBars = listOf(savedBar, updateBar).sumOf { if (it.visibility == View.VISIBLE) it.height else 0 }
+        val margins = shareButton.layoutParams as ViewGroup.MarginLayoutParams
+        val bottom = margins.topMargin + maxOf(0, pageBarHeight - ownBars)
+        if (margins.bottomMargin == bottom) return
+        margins.bottomMargin = bottom
+        shareButton.layoutParams = margins
+    }
+
     // ── share out ──────────────────────────────────────────────────────
 
     /** Share the page on screen through Android's share sheet, with its public address. */
@@ -584,6 +632,7 @@ class MainActivity : Activity() {
                 web.evaluateJavascript(scrolledJs(event.x / density, event.y / density)) { result ->
                     pageScrolled = result == "true"
                 }
+                measurePageBar()
             }
             false
         }
@@ -637,6 +686,8 @@ class MainActivity : Activity() {
             override fun onPageFinished(view: WebView, url: String?) {
                 progress.visibility = View.GONE
                 swipe.isRefreshing = false
+                web.removeCallbacks(findPageBar)
+                BOTTOM_BAR_CHECKS_MS.forEach { web.postDelayed(findPageBar, it) }
                 // Also called for loads that failed or were cut off by a newer one; those don't count.
                 if (url == null || url != arrivedUrl || url == failedUrl) return
                 loading = false
