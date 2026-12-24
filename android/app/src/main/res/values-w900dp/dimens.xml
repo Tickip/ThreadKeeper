@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Space at the sides, so text doesn't run across a whole tablet. -->
+    <dimen name="screen_side">160dp</dimen>
+    <dimen name="list_side">140dp</dimen>
+</resources>

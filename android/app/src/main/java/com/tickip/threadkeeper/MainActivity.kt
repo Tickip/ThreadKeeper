@@ -5,6 +5,7 @@ import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Intent
 import android.content.pm.ApplicationInfo
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.net.Uri
 import android.os.Bundle
@@ -304,6 +305,12 @@ class MainActivity : Activity() {
         web.onPause()
         CookieManager.getInstance().flush()
         super.onPause()
+    }
+
+    /** Turned, folded or split: the page's bottom bar may be taller or lower now. */
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        for (wait in longArrayOf(300, 1200)) web.postDelayed(findPageBar, wait)
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
