@@ -30,6 +30,8 @@ import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import java.io.File
 import java.net.HttpURLConnection
 import java.net.URL
+import java.util.concurrent.Executors
+import org.json.JSONArray
 
 /**
  * A full-screen WebView around the Threadkeeper website.
@@ -63,6 +65,16 @@ class MainActivity : Activity() {
         private const val NO_COPY_LOAD_MS = 20_000L
         private const val PROBE_TIMEOUT_MS = 5000
         private const val STATE_OFFLINE = "offline"
+
+        /** Give the page time to fetch its data and pictures before saving what it used. */
+        private const val SAVE_DELAY_MS = 2500L
+
+        /** The front page is saved even when it isn't opened, at most this often. */
+        private const val FRONT_PAGE_MS = 30 * 60 * 1000L
+
+        /** Every address the page has loaded, itself included. */
+        private const val PAGE_FILES_JS =
+            "[location.href].concat(performance.getEntriesByType('resource').map(function (e) { return e.name; }))"
 
         /** The site page an icon shortcut opens, or null when [action] is not one of those. */
         private fun shortcutPath(action: String?): String? = when (action) {
@@ -141,7 +153,12 @@ class MainActivity : Activity() {
     private var manualCheckRunning = false
 
     /** Showing saved copies: the WebView reads only its cache until the server answers again. */
-    private var offline = false
+    @Volatile private var offline = false
+
+    /** The app's own copies of pages, and the one thread that saves them. */
+    private lateinit var store: PageStore
+    private val saver = Executors.newSingleThreadExecutor()
+    private val savePage = Runnable { saveShownPage() }
 
     /** The page being loaded, the address that arrived for it, and the page that failed. */
     private var pendingUrl: String? = null
@@ -185,6 +202,7 @@ class MainActivity : Activity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         prefs = Prefs(this)
+        store = PageStore(File(filesDir, "pages"))
         setContentView(R.layout.activity_main)
         web = findViewById(R.id.web)
         swipe = findViewById(R.id.swipe)
@@ -284,6 +302,8 @@ class MainActivity : Activity() {
         web.removeCallbacks(slowLoad)
         web.removeCallbacks(unveil)
         web.removeCallbacks(findPageBar)
+        web.removeCallbacks(savePage)
+        saver.shutdownNow()
         web.destroy()
         super.onDestroy()
     }
@@ -455,6 +475,36 @@ class MainActivity : Activity() {
                 shareWhenLoaded = false
                 showError(detail)
             }
+        }
+    }
+
+    /** Keep the app's own copy of the page on screen, and of the front page. */
+    private fun saveShownPage() {
+        val server = prefs.serverUrl ?: return
+        if (offline || !isInternal(web.url)) return
+        web.evaluateJavascript(PAGE_FILES_JS) { result ->
+            val urls = try {
+                val list = JSONArray(result)
+                (0 until list.length()).map { list.getString(it).substringBefore('#') }
+            } catch (_: Exception) {
+                emptyList()
+            }.filter { isInternal(it) }.distinct()
+            if (saver.isShutdown) return@evaluateJavascript
+            saver.execute {
+                for (url in urls) if (!offline) store.save(url)
+                if (!offline && System.currentTimeMillis() - store.time(server) > FRONT_PAGE_MS) saveFrontPage(server)
+                store.trim()
+            }
+        }
+    }
+
+    private fun saveFrontPage(server: String) {
+        if (!store.save(server)) return
+        val html = store.open(server)?.content?.use { it.readBytes().toString(Charsets.UTF_8) } ?: return
+        PageStore.parts(server, html).forEach { store.save(it) }
+        val now = System.currentTimeMillis()
+        runOnUiThread {
+            if (server == prefs.serverUrl) prefs.savedPages = SavedPages.record(prefs.savedPages, server, now)
         }
     }
 
@@ -678,6 +728,15 @@ class MainActivity : Activity() {
                 }
             }
 
+            /** On saved copies: answer from the app's own files; null leaves it to the WebView's cache. */
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+                if (!offline || request.method != "GET") return null
+                val url = request.url.toString()
+                if (!isInternal(url)) return null
+                val copy = store.open(url) ?: return null
+                return WebResourceResponse(copy.type, copy.charset, 200, "OK", mapOf("Cache-Control" to "no-store"), copy.content)
+            }
+
             override fun onPageStarted(view: WebView, url: String?, favicon: Bitmap?) {
                 progress.visibility = View.VISIBLE
                 pageScrolled = false
@@ -698,6 +757,10 @@ class MainActivity : Activity() {
                         SavedPages.find(pages, url)?.let { showSavedBar(it.time) }
                     } else if (!fromHistory) {
                         prefs.savedPages = SavedPages.record(pages, url, System.currentTimeMillis())
+                    }
+                    if (!offline) {
+                        web.removeCallbacks(savePage)
+                        web.postDelayed(savePage, SAVE_DELAY_MS)
                     }
                 }
                 if (shareWhenLoaded && errorView.visibility != View.VISIBLE) {

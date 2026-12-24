@@ -20,8 +20,9 @@ The app opens the Threadkeeper website full screen and adds:
   (https://threadkeeper.org by default) with the same path, so the people
   you send it to don't get a home-network address;
 - **saved copies**: when the server can't be reached (or doesn't answer within
-  8 seconds), a page you opened before is shown from the phone's own cache, with
-  a bar saying when it was saved and **Try again**. Android may clear old copies;
+  8 seconds), a page you opened before is shown from the app's own copy, with
+  a bar saying when it was saved and **Try again**. The front page is always
+  saved, even if you haven't opened it lately. The oldest copies go at 80 MB;
 - long-press shortcuts on the app icon: Threads, Search, Share, Server settings,
   Updates (check for updates) and Reload. Many phones show only the first four;
 - links to other sites opening in your normal browser;
