@@ -47,4 +47,13 @@
     <string name="check_updates">Check for updates</string>
     <string name="shortcut_check_updates">Updates</string>
     <string name="update_dismiss">Dismiss</string>
+    <string name="read_later">Read later</string>
+    <string name="read_later_count">Read later (%1$d)</string>
+    <string name="read_later_add">Save this page for later</string>
+    <string name="read_later_remove">Take this page off the list</string>
+    <string name="read_later_remove_named">Take off the list: %1$s</string>
+    <string name="read_later_saved">Saved to Read later</string>
+    <string name="read_later_full">The list is full. Take something off first.</string>
+    <string name="read_later_added">Saved %1$s</string>
+    <string name="read_later_empty">Nothing here yet. Open a thread or a story, tap the bookmark button, then “Save this page for later”.</string>
 </resources>

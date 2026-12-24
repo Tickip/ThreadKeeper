@@ -85,6 +85,8 @@ class PageStore(private val dir: File, private val maxBytes: Long = 80L * 1024 *
             conn.useCaches = false
             if (!etag.isNullOrEmpty()) conn.setRequestProperty("If-None-Match", etag)
             if (conn.responseCode == 304) return target.setLastModified(System.currentTimeMillis())
+            // Gone from the site: don't keep showing it.
+            if (conn.responseCode == 404 || conn.responseCode == 410) target.delete()
             if (conn.responseCode != 200) return false
             dir.mkdirs()
             val temp = File.createTempFile("new", ".part", dir).also { part = it }
@@ -111,13 +113,14 @@ class PageStore(private val dir: File, private val maxBytes: Long = 80L * 1024 *
         }
     }
 
-    /** Drop the copies not seen for longest until everything fits. */
-    fun trim() {
+    /** Drop the copies not seen for longest until everything fits, but never those of [keep]. */
+    fun trim(keep: Collection<String> = emptyList()) {
+        val kept = keep.mapTo(HashSet()) { file(it).name }
         val files = dir.listFiles().orEmpty().sortedByDescending { it.lastModified() }
         var total = 0L
         for (f in files) {
             total += f.length()
-            if (total > maxBytes) f.delete()
+            if (total > maxBytes && f.name !in kept) f.delete()
         }
     }
 }

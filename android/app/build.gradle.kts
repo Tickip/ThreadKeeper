@@ -13,8 +13,8 @@ android {
         // 34: keeps the classic (non edge-to-edge) window.
         targetSdk = 34
         // The one place the version lives; the app reads it from BuildConfig.
-        versionCode = 9
-        versionName = "0.2.7"
+        versionCode = 10
+        versionName = "0.2.8"
     }
 
     buildFeatures {

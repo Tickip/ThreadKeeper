@@ -23,6 +23,9 @@ The app opens the Threadkeeper website full screen and adds:
   8 seconds), a page you opened before is shown from the app's own copy, with
   a bar saying when it was saved and **Try again**. The front page is always
   saved, even if you haven't opened it lately. The oldest copies go at 80 MB;
+- **Read later**: the round bookmark button saves the thread or story on screen
+  to a list that is kept only on the phone (no account), and opens that list.
+  Saved pages open without the server, and are refreshed about once a day;
 - long-press shortcuts on the app icon: Threads, Search, Share, Server settings,
   Updates (check for updates) and Reload. Many phones show only the first four;
 - links to other sites opening in your normal browser;

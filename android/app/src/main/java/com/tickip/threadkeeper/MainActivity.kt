@@ -11,6 +11,7 @@ import android.os.Bundle
 import android.os.Message
 import android.text.format.DateUtils
 import android.view.MotionEvent
+import android.text.Html
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.CookieManager
@@ -23,6 +24,7 @@ import android.webkit.WebView
 import android.webkit.WebViewClient
 import android.widget.Button
 import android.widget.ImageButton
+import android.widget.PopupMenu
 import android.widget.ProgressBar
 import android.widget.TextView
 import android.widget.Toast
@@ -52,6 +54,9 @@ class MainActivity : Activity() {
         const val ACTION_CHECK_UPDATE = "com.tickip.threadkeeper.CHECK_UPDATE"
         const val ACTION_INSTALL_UPDATE = "com.tickip.threadkeeper.INSTALL_UPDATE"
 
+        const val ACTION_READ_LATER = "com.tickip.threadkeeper.READ_LATER"
+        const val EXTRA_URL = "url"
+
         /** How long "You're up to date" and "Couldn't check" stay on the bar. */
         private const val MESSAGE_MS = 4000L
 
@@ -71,6 +76,9 @@ class MainActivity : Activity() {
 
         /** The front page is saved even when it isn't opened, at most this often. */
         private const val FRONT_PAGE_MS = 30 * 60 * 1000L
+
+        /** Pages on the Read later list are fetched again at most this often. */
+        private const val READ_LATER_MS = 24 * 60 * 60 * 1000L
 
         /** Every address the page has loaded, itself included. */
         private const val PAGE_FILES_JS =
@@ -136,6 +144,8 @@ class MainActivity : Activity() {
     private lateinit var savedBar: View
     private lateinit var savedText: TextView
     private lateinit var shareButton: ImageButton
+    private lateinit var laterButton: ImageButton
+    private lateinit var openLater: Button
     private lateinit var updateBar: View
     private lateinit var updateText: TextView
     private lateinit var updateAction: Button
@@ -218,6 +228,10 @@ class MainActivity : Activity() {
         findViewById<Button>(R.id.retry).setOnClickListener { retry() }
         findViewById<Button>(R.id.change_server).setOnClickListener { openSettings() }
         shareButton.setOnClickListener { sharePage() }
+        laterButton = findViewById(R.id.later)
+        laterButton.setOnClickListener { showLaterMenu() }
+        openLater = findViewById(R.id.open_later)
+        openLater.setOnClickListener { openReadLater() }
         updateBar = findViewById(R.id.update_bar)
         // The app's own bars lift the button too, so look again whenever they come or go.
         shareButton.viewTreeObserver.addOnGlobalLayoutListener { placeShareButton() }
@@ -245,7 +259,7 @@ class MainActivity : Activity() {
             beginLoad(web.url, history = true)
             checkServer = true
         } else {
-            loadStart(server, page = if (rebuilt) null else shortcutPath(intent?.action))
+            loadStart(server, page = if (rebuilt) null else shortcutPath(intent?.action) ?: readLaterUrl(intent))
         }
         if (!rebuilt && intent?.action == ACTION_SHARE) shareWhenLoaded = true
 
@@ -269,6 +283,7 @@ class MainActivity : Activity() {
             ACTION_SHARE -> sharePage()
             ACTION_THREADS, ACTION_SEARCH ->
                 prefs.serverUrl?.let { loadStart(it, page = shortcutPath(intent.action)) } ?: openSettings()
+            ACTION_READ_LATER -> readLaterUrl(intent)?.let { openPage(it) }
             ACTION_CHECK_UPDATE -> checkForUpdate(manual = true)
             ACTION_INSTALL_UPDATE -> startUpdate()
         }
@@ -276,6 +291,7 @@ class MainActivity : Activity() {
 
     override fun onResume() {
         super.onResume()
+        showLaterState()
         web.onResume()
         if (!isBarBusy()) showUpdateBarIfNeeded()
         checkForUpdate(manual = false)
@@ -336,7 +352,7 @@ class MainActivity : Activity() {
         val saved = prefs.savedPages
         for (i in history.currentIndex - 1 downTo 0) {
             val url = history.getItemAtIndex(i)?.url ?: continue
-            if (url != web.url && SavedPages.has(saved, url)) return history.currentIndex - i
+            if (url != web.url && (SavedPages.has(saved, url) || ReadLater.has(prefs.readLater, url))) return history.currentIndex - i
         }
         return 0
     }
@@ -380,7 +396,7 @@ class MainActivity : Activity() {
         fromHistory = history
         loading = true
         if (!offline && url != null) {
-            val saved = SavedPages.find(prefs.savedPages, url) != null
+            val saved = savedCopy(url) != null
             web.postDelayed(slowLoad, if (saved) SLOW_LOAD_MS else NO_COPY_LOAD_MS)
         }
     }
@@ -402,7 +418,7 @@ class MainActivity : Activity() {
 
     /** Show the saved copy of [url]; false when there is none. */
     private fun openSaved(url: String): Boolean {
-        val hit = SavedPages.find(prefs.savedPages, url) ?: return false
+        val hit = savedCopy(url) ?: return false
         hideError()
         setOffline(true)
         swipe.isRefreshing = false
@@ -456,7 +472,7 @@ class MainActivity : Activity() {
         web.removeCallbacks(slowLoad)
         progress.visibility = View.GONE
         failedUrl = url
-        val hit = if (isInternal(url)) SavedPages.find(prefs.savedPages, url) else null
+        val hit = if (isInternal(url)) savedCopy(url) else null
         when {
             // On saved copies already, and this very page is not in the cache (any more).
             offline && (hit == null || SavedPages.key(hit.url) == SavedPages.key(url)) -> {
@@ -489,13 +505,96 @@ class MainActivity : Activity() {
             } catch (_: Exception) {
                 emptyList()
             }.filter { isInternal(it) }.distinct()
+            // urls[0] is the page these files belong to, even if another one is loading by now.
+            if (urls.isNotEmpty() && ReadLater.has(prefs.readLater, urls[0])) {
+                val title = if (SavedPages.key(web.url.orEmpty()) == urls[0]) web.title else null
+                prefs.readLater = ReadLater.update(prefs.readLater, urls[0], title, urls)
+            }
             if (saver.isShutdown) return@evaluateJavascript
             saver.execute {
                 for (url in urls) if (!offline) store.save(url)
                 if (!offline && System.currentTimeMillis() - store.time(server) > FRONT_PAGE_MS) saveFrontPage(server)
-                store.trim()
+                refreshReadLater()
+                store.trim(keep = ReadLater.items(prefs.readLater).flatMap { it.files })
             }
         }
+    }
+
+    /** Keep the pages on the list up to date, so a correction on the site reaches them too. */
+    private fun refreshReadLater() {
+        val old = System.currentTimeMillis() - READ_LATER_MS
+        for (item in ReadLater.items(prefs.readLater)) {
+            if (offline) return
+            if (!isInternal(item.url) || store.time(item.url) > old) continue
+            item.files.forEach { store.save(it) }
+            val html = store.open(item.url)?.content?.use { it.readBytes().toString(Charsets.UTF_8) } ?: continue
+            val title = Regex("<title>([^<]*)</title>").find(html)?.groupValues?.get(1) ?: continue
+            runOnUiThread {
+                prefs.readLater = ReadLater.update(prefs.readLater, item.url, Html.fromHtml(title, 0).toString(), item.files)
+            }
+        }
+    }
+
+    /** The saved copy of [url]: a page opened before, or one on the Read later list. */
+    private fun savedCopy(url: String): SavedPages.Hit? =
+        SavedPages.find(prefs.savedPages, url)
+            ?: if (ReadLater.has(prefs.readLater, url) && store.time(url) > 0) SavedPages.Hit(url, store.time(url)) else null
+
+    // ── read later ─────────────────────────────────────────────────────
+
+    private fun showLaterMenu() {
+        val url = web.url
+        val menu = PopupMenu(this, laterButton)
+        if (isInternal(url) && ReadLater.canAdd(url)) {
+            val on = ReadLater.has(prefs.readLater, url)
+            menu.menu.add(if (on) R.string.read_later_remove else R.string.read_later_add).setOnMenuItemClickListener {
+                if (on) prefs.readLater = ReadLater.remove(prefs.readLater, url!!) else addToReadLater(url!!)
+                showLaterState()
+                true
+            }
+        }
+        menu.menu.add(laterLabel()).setOnMenuItemClickListener { openReadLater(); true }
+        menu.show()
+    }
+
+    private fun addToReadLater(url: String) {
+        if (ReadLater.items(prefs.readLater).size >= ReadLater.MAX) {
+            Toast.makeText(this, R.string.read_later_full, Toast.LENGTH_SHORT).show()
+            return
+        }
+        prefs.readLater = ReadLater.add(prefs.readLater, url, web.title, System.currentTimeMillis())
+        Toast.makeText(this, R.string.read_later_saved, Toast.LENGTH_SHORT).show()
+        web.removeCallbacks(savePage)
+        saveShownPage()
+    }
+
+    private fun laterCount() = ReadLater.items(prefs.readLater).count { isInternal(it.url) }
+
+    private fun laterLabel(): String = laterCount().let {
+        if (it == 0) getString(R.string.read_later) else getString(R.string.read_later_count, it)
+    }
+
+    /** A filled bookmark on a page that is on the list. */
+    private fun showLaterState() {
+        laterButton.setImageResource(if (ReadLater.has(prefs.readLater, web.url)) R.drawable.ic_later_on else R.drawable.ic_later)
+        openLater.text = laterLabel()
+        openLater.visibility = if (laterCount() > 0) View.VISIBLE else View.GONE
+    }
+
+    private fun openReadLater() {
+        startActivity(Intent(this, ReadLaterActivity::class.java))
+    }
+
+    /** The page a tap on the list asked for; other apps can send this intent too, so only pages on the list count. */
+    private fun readLaterUrl(intent: Intent?): String? =
+        intent?.takeIf { it.action == ACTION_READ_LATER }?.getStringExtra(EXTRA_URL)
+            ?.takeIf { isInternal(it) && ReadLater.has(prefs.readLater, it) }
+
+    /** Open [url] on the server, or its saved copy while the server is away. */
+    private fun openPage(url: String) {
+        hideError()
+        beginLoad(url)
+        web.loadUrl(url)
     }
 
     private fun saveFrontPage(server: String) {
@@ -532,12 +631,15 @@ class MainActivity : Activity() {
             SavedPages.key(home) != failedUrl?.let { SavedPages.key(it) }
         openSavedHome.visibility = if (homeSaved) View.VISIBLE else View.GONE
         shareButton.visibility = View.GONE
+        laterButton.visibility = View.GONE
+        showLaterState()
         swipe.isRefreshing = false
     }
 
     private fun hideError() {
         errorView.visibility = View.GONE
         shareButton.visibility = View.VISIBLE
+        laterButton.visibility = View.VISIBLE
     }
 
     // ── the Share button's place ───────────────────────────────────────
@@ -754,7 +856,7 @@ class MainActivity : Activity() {
                 if (isInternal(url)) {
                     val pages = prefs.savedPages
                     if (offline) {
-                        SavedPages.find(pages, url)?.let { showSavedBar(it.time) }
+                        savedCopy(url)?.let { showSavedBar(it.time) }
                     } else if (!fromHistory) {
                         prefs.savedPages = SavedPages.record(pages, url, System.currentTimeMillis())
                     }
@@ -816,5 +918,6 @@ class MainActivity : Activity() {
 
     private fun rememberUrl(url: String?) {
         if (url != null && isInternal(url)) prefs.lastUrl = url
+        showLaterState()
     }
 }

@@ -80,6 +80,22 @@ class PageStoreTest {
         assertEquals("<p>héllo</p>", store.text("$base/b"))
     }
 
+    @Test fun readLaterFilesAreNeverDroppedForRoom() {
+        val store = PageStore(dir, maxBytes = 1)
+        store.save("$base/keep"); store.save("$base/other")
+        store.trim(keep = listOf("$base/keep"))
+        assertEquals("<p>héllo</p>", store.text("$base/keep"))
+        assertNull(store.open("$base/other"))
+    }
+
+    @Test fun aPageGoneFromTheSiteIsDropped() {
+        val store = PageStore(dir)
+        store.save("$base/")
+        body = "gone"; status = "404 Not Found"
+        assertFalse(store.save("$base/"))
+        assertNull(store.open("$base/"))
+    }
+
     @Test fun findsThePartsOfThePage() {
         val html = """<link href="/app.css"><script src="/app.js"></script><a href="/threads.html">x</a>
             <script src="//other.example/x.js"></script>{"art": "/art/a.jpg?v=1", "again": "/art/a.jpg?v=1"}"""

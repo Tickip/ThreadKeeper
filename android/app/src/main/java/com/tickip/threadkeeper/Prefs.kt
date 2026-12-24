@@ -37,6 +37,11 @@ class Prefs(context: Context) {
         get() = sp.getString("saved_pages", null)
         set(value) = sp.edit().putString("saved_pages", value).apply()
 
+    /** The reader's own list; see [ReadLater]. */
+    var readLater: String?
+        get() = sp.getString("read_later", null)
+        set(value) = sp.edit().putString("read_later", value).apply()
+
     /** When the app last asked GitHub for a newer version (ms since epoch; 0 = never). */
     var lastUpdateCheck: Long
         get() = sp.getLong("update_checked_at", 0L)

@@ -35,6 +35,11 @@
             android:label="@string/settings_title"
             android:windowSoftInputMode="adjustResize" />
 
+        <activity
+            android:name=".ReadLaterActivity"
+            android:exported="false"
+            android:label="@string/read_later" />
+
         <!-- Gives the installer read access to cache/updates/ only. -->
         <provider
             android:name="androidx.core.content.FileProvider"
